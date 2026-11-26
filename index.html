@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Olympia : Le Maître de l’Olympe</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" aria-label="Carte isométrique d’Olympia"></canvas>
+
+    <!-- Barre supérieure -->
+    <header id="top-bar" class="marble-panel">
+      <div class="brand-block">
+        <span class="brand-emblem" aria-hidden="true">🏛</span>
+        <div class="brand-titles">
+          <h1>OLYMPIA</h1>
+          <span class="brand-sub">Le Maître de l’Olympe</span>
+        </div>
+      </div>
+
+      <div class="resource-strip">
+        <div class="stat-pill" id="hud-drachmae-box" title="Trésorerie en Drachmes et tendance mensuelle">
+          <span class="stat-icon">🪙</span>
+          <div>
+            <span class="stat-label">Trésorerie</span>
+            <div class="stat-val-row">
+              <strong id="hud-drachmae" class="stat-val">2 500 Dr</strong>
+              <span id="hud-treasury-trend" class="trend-tag">0/m</span>
+            </div>
+          </div>
+        </div>
+        <div class="stat-pill" title="Population actuelle / capacité">
+          <span class="stat-icon">👥</span>
+          <div>
+            <span class="stat-label">Population</span>
+            <strong id="hud-population" class="stat-val">0 / 0</strong>
+          </div>
+        </div>
+        <div class="stat-pill" id="hud-workforce-box" title="Ouvriers employés / requis (bâtiments reliés)">
+          <span class="stat-icon">⚒</span>
+          <div>
+            <span class="stat-label">Main-d’œuvre</span>
+            <strong id="hud-workforce" class="stat-val">0 / 0</strong>
+          </div>
+        </div>
+        <div class="stat-pill stocks-pill" title="Stocks : Blé (Greniers), Laine, Huile et Marbre (Entrepôts)">
+          <div class="stock-chip"><span>🌾</span><strong id="hud-wheat">0</strong></div>
+          <div class="stock-chip"><span>🐑</span><strong id="hud-wool">0</strong></div>
+          <div class="stock-chip"><span>🫒</span><strong id="hud-oil">0</strong></div>
+          <div class="stock-chip"><span>🏛</span><strong id="hud-marble">0</strong></div>
+        </div>
+        <div class="stat-pill date-pill" title="Calendrier attique">
+          <span class="stat-icon">☀</span>
+          <div>
+            <span class="stat-label">Calendrier</span>
+            <strong id="hud-date" class="stat-val">Hécatombéon 1200 av. J.-C.</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="speed-controls">
+        <button type="button" class="ctrl-btn accent-btn" id="btn-open-trade" title="Carte de la Grèce & Commerce (T)">⛵ Commerce</button>
+        <button type="button" class="ctrl-btn accent-btn" id="btn-open-objectives" title="Objectifs de l’épisode (O)">🏆 0/4</button>
+        <button type="button" class="ctrl-btn" data-speed="pause" title="Pause (P)">⏸</button>
+        <button type="button" class="ctrl-btn active" data-speed="1" title="Vitesse normale (1)">1×</button>
+        <button type="button" class="ctrl-btn" data-speed="2" title="Vitesse rapide (2)">2×</button>
+        <button type="button" class="ctrl-btn" data-speed="3" title="Vitesse très rapide (3)">3×</button>
+        <button type="button" class="ctrl-btn recenter-btn" id="btn-center-camera" title="Recentrer sur la cité (C)">⌖</button>
+        <button type="button" class="ctrl-btn" id="btn-save-game" title="Sauvegarder la cité">💾</button>
+        <button type="button" class="ctrl-btn" id="btn-load-game" title="Charger la sauvegarde">📂</button>
+        <button type="button" class="ctrl-btn" id="btn-new-game" title="Fonder une nouvelle cité">🔄</button>
+        <button type="button" class="ctrl-btn" id="btn-toggle-mute" title="Couper le son (M)">🔊</button>
+        <button type="button" class="ctrl-btn download-btn" id="btn-download-html" title="Télécharger le jeu autonome (.html) pour l'ouvrir en plein écran dans votre navigateur">⬇ .html</button>
+      </div>
+    </header>
+
+    <!-- C2 : Barre de Filtres Visuels / Overlays en haut-centre sous la barre supérieure (zéro chevauchement 1280px) -->
+    <nav id="overlay-bar" class="marble-panel" aria-label="Filtres visuels de la cité"></nav>
+
+    <!-- Journal du Conseiller (haut gauche) -->
+    <aside id="advisor-panel" class="marble-panel">
+      <div class="panel-header">
+        <span>📜 Conseiller d’Olympia</span>
+        <button type="button" class="icon-btn" id="advisor-toggle" title="Réduire / Ouvrir">▾</button>
+      </div>
+      <div id="advisor-content">
+        <div id="advisor-guide" class="guide-box">
+          <div class="guide-head">
+            <strong>La Naissance d’Olympia</strong>
+            <button type="button" class="icon-btn" id="advisor-guide-close" title="Masquer le guide">✕</button>
+          </div>
+          <ol>
+            <li>Prolongez la <strong>Route (R)</strong>, bâtissez <strong>Maisons</strong>, <strong>Fontaine</strong>, <strong>Ferme de blé</strong>, <strong>Grenier</strong> et <strong>Agora</strong>.</li>
+            <li>Extrayez <strong>Marbre</strong>, <strong>Laine</strong> et <strong>Huile</strong> vers un <strong>Entrepôt</strong>, puis ouvrez le <strong>Commerce (T)</strong>.</li>
+            <li>Érigez un <strong>Sanctuaire de Zeus</strong> ou <strong>d’Athéna</strong> et accomplissez les <strong>4 Objectifs (O)</strong> !</li>
+          </ol>
+        </div>
+        <ul id="advisor-notifications" class="notif-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Minimap Isométrique Interactive (bas droite, à gauche du panneau Construction) -->
+    <aside id="minimap-panel" class="marble-panel">
+      <div class="minimap-head">Carte d’Olympia</div>
+      <canvas id="minimap-canvas" width="210" height="210" aria-label="Minimap interactive"></canvas>
+      <div id="zoom-controls" class="zoom-controls" aria-label="Contrôles de zoom">
+        <button type="button" class="zoom-btn" id="btn-zoom-out" title="Dézoomer (-)">−</button>
+        <button type="button" class="zoom-btn zoom-pct" id="btn-zoom-reset" title="Réinitialiser le zoom (100 %)">90%</button>
+        <button type="button" class="zoom-btn" id="btn-zoom-in" title="Zoomer (+)">+</button>
+      </div>
+    </aside>
+
+    <!-- Panneau de construction (droite) -->
+    <aside id="build-panel" class="marble-panel">
+      <div class="panel-header">
+        <span>🏛 Bâtir la Cité</span>
+      </div>
+      <div class="permanent-tools">
+        <button type="button" class="tool-btn active" id="btn-tool-select" title="Inspecter bâtiments & citoyens (Échap)">
+          <span>🔍</span> Sélectionner <kbd>Esc</kbd>
+        </button>
+        <button type="button" class="tool-btn tool-danger" id="btn-tool-demolish" title="Démolir par clic ou glisser (X)">
+          <span>⛏</span> Démolir <kbd>X</kbd>
+        </button>
+      </div>
+      <div id="build-category-tabs" class="cat-tabs"></div>
+      <div id="build-list" class="build-list"></div>
+      <div class="controls-hint">
+        ZQSD/WASD · Clic droit glissé · F1–F6 filtres · T commerce · M son
+      </div>
+    </aside>
+
+    <!-- Panneau Inspecteur (bas gauche, pied fixe B3) -->
+    <section id="inspector-panel" class="marble-panel hidden" aria-live="polite">
+      <div class="panel-header">
+        <span>🔍 Inspecteur</span>
+        <button type="button" class="icon-btn" id="inspector-close" title="Fermer">✕</button>
+      </div>
+      <div id="inspector-body" class="inspector-body"></div>
+      <div id="inspector-footer" class="inspector-footer hidden">
+        <button type="button" class="insp-demolish-btn" id="insp-demolish-action">Démolir cet édifice</button>
+      </div>
+    </section>
+
+    <!-- Modal Commerce & Carte de la Grèce -->
+    <div id="trade-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Commerce Hellénique">
+      <div class="modal-card marble-panel modal-wide">
+        <div class="panel-header">
+          <span>⛵ Carte de la Grèce & Négoce Hellénique</span>
+          <button type="button" class="icon-btn" id="trade-modal-close" title="Fermer (Échap)">✕</button>
+        </div>
+        <div class="modal-body trade-layout">
+          <div class="trade-map-col">
+            <svg id="greece-map-svg" viewBox="0 0 340 210" aria-label="Carte des cités grecques partenaires"></svg>
+            <div class="trade-cities-legend">
+              <div><strong>Sparte</strong> : achète Laine (14 Dr), vend Marbre (18 Dr)</div>
+              <div><strong>Athènes</strong> : achète Huile (18 Dr), vend Blé (8 Dr)</div>
+              <div><strong>Corinthe</strong> : achète Marbre (24 Dr), vend Laine (16 Dr)</div>
+              <div><strong>Delphes</strong> : achète Huile (20 Dr) & Marbre (26 Dr)</div>
+            </div>
+          </div>
+          <div class="trade-orders-col">
+            <div id="trade-summary" class="trade-summary"></div>
+            <div id="trade-orders-body" class="trade-orders-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Objectifs d'épisode -->
+    <div id="objectives-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Objectifs de l’épisode">
+      <div class="modal-card marble-panel">
+        <div class="panel-header">
+          <span>🏆 La Naissance d’Olympia — Objectifs</span>
+          <button type="button" class="icon-btn" id="objectives-modal-close" title="Fermer (Échap)">✕</button>
+        </div>
+        <div id="objectives-body" class="modal-body objectives-list"></div>
+      </div>
+    </div>
+
+    <!-- Bannière de Victoire -->
+    <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Victoire d’Olympia">
+      <div class="modal-card marble-panel victory-card">
+        <div class="victory-crown">⚡ 🏆 🦉</div>
+        <h2>Gloire à Olympia !</h2>
+        <p class="victory-lead">
+          Votre cité rayonne sur toute la Grèce antique. Les dieux de l’Olympe bénissent vos rues et les marchands affluent jusqu’à vos portes !
+        </p>
+        <div id="victory-stats" class="victory-stats"></div>
+        <div class="victory-actions">
+          <button type="button" class="ctrl-btn active" id="btn-victory-continue">Continuer en mode libre</button>
+          <button type="button" class="ctrl-btn" id="btn-victory-new">Nouvelle Cité</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Export Navigateur -->
+    <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ouvrir dans votre navigateur">
+      <div class="modal-card marble-panel export-card">
+        <div class="panel-header">
+          <span>🌐 Ouvrir Olympia dans votre navigateur</span>
+          <button type="button" class="icon-btn" id="export-modal-close" title="Fermer (Échap)">✕</button>
+        </div>
+        <div class="modal-body export-body">
+          <p class="export-note">
+            Si le téléchargement direct est bloqué par l’aperçu intégré, copiez le code ci-dessous, collez-le dans un fichier nommé <strong>olympia-zeus.html</strong> (Bloc-notes / TextEdit), puis double-cliquez dessus !
+          </p>
+          <div class="export-actions">
+            <button type="button" class="ctrl-btn active" id="btn-export-copy">📋 Copier tout le HTML (1 clic)</button>
+            <button type="button" class="ctrl-btn" id="btn-export-select">Tout sélectionner (Ctrl+C)</button>
+            <button type="button" class="ctrl-btn" id="btn-export-retry">⬇ Retenter téléchargement</button>
+          </div>
+          <div id="export-status" class="export-status"></div>
+          <textarea id="export-textarea" class="export-textarea" readonly spellcheck="false" aria-label="Code HTML autonome du jeu"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
