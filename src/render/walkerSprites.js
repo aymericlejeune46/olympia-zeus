@@ -19,7 +19,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
   const stride = Math.sin(phase) * 2.2 * z;
   const side = w.facing >= 0 ? 1 : -1;
   const isGod = !!def.isGod;
-  const sc = isGod ? 1.3 : 1.0;
+  const sc = isGod ? 1.44 : 1.0;
   const s = sc * z;
 
   // 1. Halo / sélection au sol
@@ -31,41 +31,48 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.stroke();
   }
 
-  // Aura radieuse des Dieux Olympiens
+  // Aura radieuse des Dieux Olympiens (anneau doré / azur lumineux)
   if (isGod) {
-    const pulse = 0.72 + 0.28 * Math.sin(animTime * 4.2 + (w.id || 0));
+    const pulse = 0.78 + 0.22 * Math.sin(animTime * 4.2 + (w.id || 0));
     const isZeus = w.type === 'god_zeus';
     ctx.fillStyle = isZeus
-      ? `rgba(255, 224, 110, ${(0.28 * pulse).toFixed(2)})`
-      : `rgba(116, 198, 255, ${(0.28 * pulse).toFixed(2)})`;
+      ? `rgba(255, 224, 108, ${(0.22 * pulse).toFixed(2)})`
+      : `rgba(110, 202, 255, ${(0.22 * pulse).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(pos.sx, pos.sy, 11.5 * z * pulse, 5.8 * z * pulse, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.sx, pos.sy, 15.2 * z * pulse, 7.6 * z * pulse, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = isZeus ? 'rgba(255, 232, 132, 0.75)' : 'rgba(148, 218, 255, 0.75)';
-    ctx.lineWidth = Math.max(1.0, 1.4 * z);
+    ctx.fillStyle = isZeus
+      ? `rgba(255, 238, 156, ${(0.28 * pulse).toFixed(2)})`
+      : `rgba(164, 224, 255, ${(0.28 * pulse).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(pos.sx, pos.sy, 8.5 * z, 4.2 * z, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.sx, pos.sy, 10.6 * z, 5.2 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = isZeus ? 'rgba(255, 232, 128, 0.85)' : 'rgba(154, 222, 255, 0.85)';
+    ctx.lineWidth = Math.max(1.1, 1.6 * z);
+    ctx.beginPath();
+    ctx.ellipse(pos.sx, pos.sy, 10.4 * z, 5.2 * z, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Petites particules orbitales
+    // Petites particules orbitales divines
     if (z >= 0.48) {
-      for (let i = 0; i < 3; i++) {
-        const ang = animTime * 3.2 + i * 2.1;
-        const px = pos.sx + Math.cos(ang) * 7.5 * z;
-        const py = pos.sy - (11 + Math.sin(ang * 1.7) * 5) * z;
-        ctx.fillStyle = isZeus ? '#fff3a8' : '#d2f0ff';
+      for (let i = 0; i < 4; i++) {
+        const ang = animTime * 3.2 + i * 1.57;
+        const px = pos.sx + Math.cos(ang) * 9.0 * z;
+        const py = pos.sy - (13 + Math.sin(ang * 1.7) * 6) * z;
+        ctx.fillStyle = isZeus ? '#fff4b0' : '#d6f2ff';
         ctx.beginPath();
-        ctx.arc(px, py, 1.3 * z, 0, Math.PI * 2);
+        ctx.arc(px, py, 1.45 * z, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
 
-  // 2. Ombre portée elliptique au sol
-  ctx.fillStyle = 'rgba(30, 38, 24, 0.28)';
+  // 2. Ombre portée elliptique ancrée au sol (pénombre + noyau)
+  ctx.fillStyle = 'rgba(20, 34, 48, 0.34)';
   ctx.beginPath();
-  ctx.ellipse(pos.sx + 1.2 * s, pos.sy + 0.6 * s, 4.4 * s, 2.0 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(pos.sx + 1.5 * s, pos.sy + 0.7 * s, 4.9 * s, 2.2 * s, 0.08, 0, Math.PI * 2);
   ctx.fill();
 
   // 3. Accessoires derrière le promeneur (charrettes & ânes — symétriques via E2 !)
@@ -102,12 +109,16 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
       ctx.fillStyle = '#6b8c3e';
       ctx.beginPath();
       ctx.ellipse(cartCx - 1.5 * z, cartY - 0.8 * z, 1.4 * z, 2.0 * z, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
       ctx.ellipse(cartCx + 1.5 * z, cartY - 0.8 * z, 1.4 * z, 2.0 * z, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillStyle = '#f5efe0';
       ctx.beginPath();
       ctx.arc(cartCx - 1.4 * z, cartY - 0.6 * z, 1.8 * z, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
       ctx.arc(cartCx + 1.4 * z, cartY - 0.6 * z, 1.8 * z, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -335,6 +346,8 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.fillStyle = '#faf5e8';
     ctx.beginPath();
     ctx.arc(bx - 0.8 * z, by, 1.7 * z, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
     ctx.arc(bx + 1.0 * z, by - 0.3 * z, 1.6 * z, 0, Math.PI * 2);
     ctx.fill();
   } else if (w.type === 'oil_lady') {
@@ -417,6 +430,8 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.fillStyle = '#3b2434';
     ctx.beginPath();
     ctx.arc(mx - 0.6 * z, my - 0.4 * z, 0.45 * z, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
     ctx.arc(mx + 0.6 * z, my - 0.4 * z, 0.45 * z, 0, Math.PI * 2);
     ctx.fill();
   } else if (w.type === 'god_zeus') {

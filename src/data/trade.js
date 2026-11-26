@@ -8,7 +8,7 @@ export const GREEK_CITIES = [
     y: 162,
     description: 'Cité guerrière du Péloponnèse, avide de laine chaude et riche en marbre.',
     buys: { [RESOURCE.WOOL]: 14 },
-    sells: { [RESOURCE.MARBLE]: 18 },
+    sells: { [RESOURCE.MARBLE]: 30 },
   },
   {
     id: 'athens',

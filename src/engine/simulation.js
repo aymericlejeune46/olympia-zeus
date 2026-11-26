@@ -8,6 +8,8 @@ import {
   MONTH_DURATION,
   RESOURCE,
   RESOURCE_LABELS,
+  STOREHOUSE_BAY_RESERVE,
+  STOREHOUSE_RESOURCES,
   TERRAIN,
   WAGE_PER_WORKER_MONTH,
   WORKFORCE_RATIO,
@@ -23,7 +25,9 @@ import {
   findRoadPath,
   getAdjacentRoadTiles,
   getRoadTilesWithinDistance,
+  hasAdjacentRoad,
   hasRoadblock,
+  hasRoadWithinDistance,
   isInBounds,
   isRoadTile,
 } from './pathfinding.js';
@@ -44,9 +48,84 @@ const QUARRY_TERRAINS = new Set([
   TERRAIN.MARBLE,
 ]);
 
+const ESSENTIAL_FOOD_TYPES = new Set(['wheat_farm', 'granary', 'agora_food']);
+
 export function getStorehouseTotal(b) {
   if (!b || !b.stocks) return 0;
   return (b.stocks.wool || 0) + (b.stocks.olive_oil || 0) + (b.stocks.marble || 0);
+}
+
+/**
+ * Calcule l'espace disponible dans un Entrepôt pour une ressource donnée
+ * en garantissant 8 places réservées par ressource (Laine, Huile, Marbre)
+ * plus 8 places partagées sur le 4e quai (total 32).
+ * Empêche qu'une ressource (ex. Laine + Marbre) ne bloque définitivement l'Huile d'olive.
+ */
+export function getStorehouseFreeSpaceFor(b, resource) {
+  if (!b || b.ruined || !b.stocks || !STOREHOUSE_RESOURCES.includes(resource)) return 0;
+  const cap = BUILDINGS.storehouse.storageCap;
+  const used = getStorehouseTotal(b);
+  let reservedForOthers = 0;
+  for (const other of STOREHOUSE_RESOURCES) {
+    if (other === resource) continue;
+    reservedForOthers += Math.max(0, STOREHOUSE_BAY_RESERVE - (b.stocks[other] || 0));
+  }
+  return Math.max(0, cap - used - reservedForOthers);
+}
+
+export function boxChebyshevDist(a, b) {
+  const dx = Math.max(0, b.gx - (a.gx + a.w - 1), a.gx - (b.gx + b.w - 1));
+  const dy = Math.max(0, b.gy - (a.gy + a.h - 1), a.gy - (b.gy + b.h - 1));
+  return Math.max(dx, dy);
+}
+
+/**
+ * Calcule le bonus de récolte d'olives autour d'un Pressoir à olives :
+ * - Oliveraies cultivées (olive_grove) à ≤ 4 tuiles : +45 % chacune (max 3 => +135 %)
+ * - Jardins d'oliviers (garden) à ≤ 3 tuiles : +15 % chacun (max 2 => +30 %)
+ * - Oliviers sauvages (TERRAIN.TREES, treeKind='olive') à ≤ 3 tuiles : +10 % chacun (max 3 => +30 %)
+ * Total plafonné à +150 % (rendement 2,5×).
+ */
+export function computeOliveGroveBonus(sim, press) {
+  if (!sim || !press || press.ruined || press.type !== 'olive_press') {
+    return { bonus: 0, groveCount: 0, gardenCount: 0, wildCount: 0 };
+  }
+
+  let groveCount = 0;
+  let gardenCount = 0;
+  for (const b of sim.buildings) {
+    if (b.ruined || b.id === press.id) continue;
+    if (b.type === 'olive_grove') {
+      const radius = BUILDINGS.olive_grove.groveRadius || 4;
+      if (boxChebyshevDist(press, b) <= radius) groveCount++;
+    } else if (b.type === 'garden') {
+      if (boxChebyshevDist(press, b) <= 3) gardenCount++;
+    }
+  }
+
+  let wildCount = 0;
+  const minX = Math.max(0, press.gx - 3);
+  const maxX = Math.min(sim.width - 1, press.gx + press.w - 1 + 3);
+  const minY = Math.max(0, press.gy - 3);
+  const maxY = Math.min(sim.height - 1, press.gy + press.h - 1 + 3);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (x >= press.gx && x < press.gx + press.w && y >= press.gy && y < press.gy + press.h) {
+        continue;
+      }
+      const tile = sim.getTile(x, y);
+      if (tile && tile.terrain === TERRAIN.TREES && tile.treeKind === 'olive') {
+        wildCount++;
+      }
+    }
+  }
+
+  const groveBonusVal = BUILDINGS.olive_grove.groveYieldBonus || 0.45;
+  const grovePart = Math.min(3, groveCount) * groveBonusVal;
+  const gardenPart = Math.min(2, gardenCount) * 0.15;
+  const wildPart = Math.min(3, wildCount) * 0.1;
+  const bonus = Math.round(Math.min(1.5, grovePart + gardenPart + wildPart) * 100) / 100;
+  return { bonus, groveCount, gardenCount, wildCount };
 }
 
 export function countActiveDisciplines(house) {
@@ -82,9 +161,15 @@ export class GameSimulation {
     }
 
     this.buildings = [];
+    this.buildingById = new Map();
     this.walkers = [];
     this.floatingTexts = [];
     this.notifications = [];
+    this._wfGroups = [[], [], [], []];
+    this._patrolVisited = new Set();
+    this._ruinedCount = 0;
+    this._nobleHouseCount = 0;
+    this._completedSanctCount = 0;
 
     this.nextBuildingId = 1;
     this.nextWalkerId = 1;
@@ -104,6 +189,8 @@ export class GameSimulation {
     this.monthTimer = 0;
     this.immigrantTimer = 0.5;
     this.tradeTimer = 3.5;
+    this.tradeOrderCursor = 0;
+    this.tradePostCursor = 0;
     this.speed = 1;
     this.paused = false;
 
@@ -138,11 +225,30 @@ export class GameSimulation {
     };
 
     this.mapVersion = 1;
+    this._terrainBaseVersion = 1;
+    this._fullInvalidationVersion = 1;
+    this._terrainChanges = [];
 
     this.pushNotification(
       'info',
       'Bienvenue à Olympia ! Bâtissez votre cité, érigez un Sanctuaire olympien et ouvrez le commerce hellénique.'
     );
+  }
+
+  markTerrainDirty(minGx, minGy, maxGx, maxGy) {
+    this.mapVersion++;
+    if (this._terrainChanges.length >= 64) {
+      this._terrainChanges.length = 0;
+      this._fullInvalidationVersion = this.mapVersion;
+    } else {
+      this._terrainChanges.push({
+        version: this.mapVersion,
+        minGx: Math.max(0, minGx),
+        minGy: Math.max(0, minGy),
+        maxGx: Math.min(this.width - 1, maxGx),
+        maxGy: Math.min(this.height - 1, maxGy),
+      });
+    }
   }
 
   emitEvent(name, payload = null) {
@@ -170,7 +276,12 @@ export class GameSimulation {
   }
 
   getBuildingById(id) {
-    return this.buildings.find((b) => b.id === id) || null;
+    const cached = this.buildingById.get(id);
+    if (cached !== undefined) return cached;
+    for (let i = 0; i < this.buildings.length; i++) {
+      if (this.buildings[i].id === id) return this.buildings[i];
+    }
+    return null;
   }
 
   getDateString() {
@@ -185,6 +296,9 @@ export class GameSimulation {
     if (!Object.prototype.hasOwnProperty.call(this.tradeOrders, resource)) return false;
     if (!['none', 'export', 'import'].includes(mode)) return false;
     this.tradeOrders[resource] = mode;
+    if (mode !== 'none' && this.tradeTimer > 2.0) {
+      this.tradeTimer = 2.0;
+    }
     return true;
   }
 
@@ -374,16 +488,22 @@ export class GameSimulation {
 
     const def = BUILDINGS[typeId];
     this.drachmae -= def.cost;
-    this.mapVersion++;
+    this.markTerrainDirty(gx - 1, gy - 1, gx + def.w, gy + def.h);
 
     if (def.isRoad) {
       const tile = this.getTile(gx, gy);
+      let clearedTrees = false;
       if (tile.terrain === TERRAIN.TREES) {
         tile.terrain = TERRAIN.GRASS;
+        this._terrainBaseVersion++;
+        clearedTrees = true;
       }
       this.roads[this.idx(gx, gy)] = 1;
       this.refreshRoadAccess();
-      this.updateWorkforce();
+      if (clearedTrees) {
+        this.recomputeGroveBonuses();
+      }
+      this.updateWorkforce(true);
       this.emitEvent('build', { type: 'road' });
       return { ok: true, building: null, reason: null };
     }
@@ -410,6 +530,8 @@ export class GameSimulation {
       stock: 0,
       stocks: def.isStorehouse ? { wool: 0, olive_oil: 0, marble: 0 } : null,
       prodProgress: 0,
+      groveBonus: 0,
+      nearbyGroveCount: 0,
       spawnCooldown: 0.6,
       dispatchCooldown: 0,
       activeWalkerId: null,
@@ -443,15 +565,18 @@ export class GameSimulation {
         const tile = this.getTile(tx, ty);
         if (tile.terrain === TERRAIN.TREES) {
           tile.terrain = TERRAIN.GRASS;
+          this._terrainBaseVersion++;
         }
         this.buildingGrid[this.idx(tx, ty)] = building;
       }
     }
 
     this.buildings.push(building);
+    this.buildingById.set(building.id, building);
     this.refreshRoadAccess();
     this.recomputeAppeal();
-    this.updateWorkforce();
+    this.recomputeGroveBonuses();
+    this.updateWorkforce(true);
     this.updateStats();
     this.emitEvent('build', { type: typeId });
 
@@ -490,7 +615,7 @@ export class GameSimulation {
 
     if (this.roadblocks[i] === 1) {
       this.roadblocks[i] = 0;
-      this.mapVersion++;
+      this.markTerrainDirty(gx - 1, gy - 1, gx + 1, gy + 1);
       this.emitEvent('demolish');
       return { ok: true, removed: 'roadblock' };
     }
@@ -503,16 +628,39 @@ export class GameSimulation {
         }
       }
       this.buildings = this.buildings.filter((b) => b.id !== building.id);
+      this.buildingById.delete(building.id);
 
       for (let wIdx = this.walkers.length - 1; wIdx >= 0; wIdx--) {
         const w = this.walkers[wIdx];
-        if (w.homeBuildingId === building.id || w.targetBuildingId === building.id) {
+        if (w.homeBuildingId === building.id) {
           this.removeWalker(w);
+        } else if (w.targetBuildingId === building.id) {
+          w.targetBuildingId = null;
+          if (w.state === 'returning') {
+            // Déjà en chemin vers son bâtiment d'origine : conserver la cargaison !
+            continue;
+          }
+          if (
+            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            w.cargo > 0 &&
+            w.homeBuildingId
+          ) {
+            w.state = 'returning';
+            const ok = this.routeWalkerToBuilding(w, w.homeBuildingId, true);
+            if (!ok) {
+              this.removeWalker(w);
+            } else if (!w.nextTile) {
+              this.onWalkerArrived(w);
+            }
+          } else {
+            this.removeWalker(w);
+          }
         }
       }
 
-      this.mapVersion++;
+      this.markTerrainDirty(building.gx - 1, building.gy - 1, building.gx + building.w, building.gy + building.h);
       this.recomputeAppeal();
+      this.recomputeGroveBonuses();
       this.updateWorkforce();
       this.updateStats();
       this.emitEvent('demolish');
@@ -522,10 +670,10 @@ export class GameSimulation {
     if (this.roads[i] === 1) {
       this.roads[i] = 0;
       this.roadblocks[i] = 0;
-      this.mapVersion++;
+      this.markTerrainDirty(gx - 1, gy - 1, gx + 1, gy + 1);
       this.handleRoadDemolished(gx, gy);
       this.refreshRoadAccess();
-      this.updateWorkforce();
+      this.updateWorkforce(true);
       this.emitEvent('demolish');
       return { ok: true, removed: 'road' };
     }
@@ -533,7 +681,9 @@ export class GameSimulation {
     const tile = this.getTile(gx, gy);
     if (tile.terrain === TERRAIN.TREES) {
       tile.terrain = TERRAIN.GRASS;
-      this.mapVersion++;
+      this._terrainBaseVersion++;
+      this.markTerrainDirty(gx - 1, gy - 1, gx + 1, gy + 1);
+      this.recomputeGroveBonuses();
       this.emitEvent('demolish');
       return { ok: true, removed: 'trees' };
     }
@@ -542,13 +692,14 @@ export class GameSimulation {
   }
 
   refreshRoadAccess() {
-    for (const b of this.buildings) {
+    const houseMaxDist = BUILDINGS.common_house.maxRoadDist;
+    const buildings = this.buildings;
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
       if (b.type === 'common_house') {
-        b.hasRoadAccess =
-          getRoadTilesWithinDistance(this, b.gx, b.gy, b.w, b.h, BUILDINGS.common_house.maxRoadDist)
-            .length > 0;
+        b.hasRoadAccess = hasRoadWithinDistance(this, b.gx, b.gy, b.w, b.h, houseMaxDist);
       } else {
-        b.hasRoadAccess = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h).length > 0;
+        b.hasRoadAccess = hasAdjacentRoad(this, b.gx, b.gy, b.w, b.h);
       }
     }
   }
@@ -613,7 +764,25 @@ export class GameSimulation {
       } else {
         const targetId = w.state === 'returning' ? w.homeBuildingId : w.targetBuildingId;
         const ok = this.routeWalkerToBuilding(w, targetId, true);
-        if (!ok) this.removeWalker(w);
+        if (!ok) {
+          if (
+            w.state === 'outbound' &&
+            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            w.cargo > 0 &&
+            w.homeBuildingId
+          ) {
+            w.state = 'returning';
+            w.targetBuildingId = null;
+            const backOk = this.routeWalkerToBuilding(w, w.homeBuildingId, true);
+            if (!backOk) {
+              this.removeWalker(w);
+            } else if (!w.nextTile) {
+              this.onWalkerArrived(w);
+            }
+          } else {
+            this.removeWalker(w);
+          }
+        }
       }
     }
   }
@@ -657,13 +826,85 @@ export class GameSimulation {
     }
   }
 
-  updateWorkforce() {
-    this.refreshRoadAccess();
+  recomputeGroveBonuses() {
+    for (const b of this.buildings) {
+      if (b.type === 'olive_press' && !b.ruined) {
+        const res = computeOliveGroveBonus(this, b);
+        b.groveBonus = res.bonus;
+        b.nearbyGroveCount = res.groveCount;
+      } else {
+        b.groveBonus = 0;
+        b.nearbyGroveCount = 0;
+      }
+    }
+  }
+
+  pickPatrolStartRoad(adjRoads) {
+    if (!adjRoads || adjRoads.length === 0) return null;
+    const open = adjRoads.filter((r) => !hasRoadblock(this, r.gx, r.gy));
+    return this.rng.pick(open.length > 0 ? open : adjRoads);
+  }
+
+  updateWorkforce(skipRoadRefresh = false) {
+    if (!skipRoadRefresh) {
+      this.refreshRoadAccess();
+    }
+
+    const g0 = this._wfGroups[0];
+    const g1 = this._wfGroups[1];
+    const g2 = this._wfGroups[2];
+    const g3 = this._wfGroups[3];
+    g0.length = 0;
+    g1.length = 0;
+    g2.length = 0;
+    g3.length = 0;
 
     let population = 0;
-    for (const b of this.buildings) {
-      if (b.type === 'common_house' && !b.ruined) {
+    let ruinedCount = 0;
+    let completedSanctCount = 0;
+    const buildings = this.buildings;
+
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const def = BUILDINGS[b.type];
+      if (b.ruined) {
+        ruinedCount++;
+        b.workersAssigned = 0;
+        b.efficiency = 0;
+        continue;
+      }
+
+      if (b.type === 'common_house') {
         population += b.inhabitants;
+        continue;
+      }
+
+      if (def.isSanctuary) {
+        if (b.completed) {
+          completedSanctCount++;
+          b.workersNeeded = 0;
+          b.workersAssigned = 0;
+          b.efficiency = 1;
+          continue;
+        }
+        b.workersNeeded = def.workers;
+      }
+
+      if (b.workersNeeded <= 0) continue;
+      if (!b.hasRoadAccess) {
+        b.workersAssigned = 0;
+        b.efficiency = 0;
+        continue;
+      }
+
+      // Sous-passes : Services vitaux (1) -> Chaîne alimentaire Blé (2a) -> Industrie/Négoce (2b) -> Culture/Impôts/Chantiers (3)
+      if (def.priority === 1) {
+        g0.push(b);
+      } else if (def.priority === 2) {
+        if (ESSENTIAL_FOOD_TYPES.has(b.type)) g1.push(b);
+        else g2.push(b);
+      } else if (def.priority === 3) {
+        g3.push(b);
       }
     }
 
@@ -672,21 +913,19 @@ export class GameSimulation {
     let totalNeeded = 0;
     let totalEmployed = 0;
 
-    const tiers = [1, 2, 3];
-    for (const priority of tiers) {
-      const group = this.buildings.filter((b) => {
-        if (b.ruined) return false;
-        const def = BUILDINGS[b.type];
-        return def.workers > 0 && def.priority === priority && b.hasRoadAccess;
-      });
+    for (let gi = 0; gi < 4; gi++) {
+      const group = this._wfGroups[gi];
+      const glen = group.length;
+      if (glen === 0) continue;
 
-      const tierNeed = group.reduce((acc, b) => acc + b.workersNeeded, 0);
+      let tierNeed = 0;
+      for (let i = 0; i < glen; i++) tierNeed += group[i].workersNeeded;
       totalNeeded += tierNeed;
-
       if (tierNeed === 0) continue;
 
       if (remaining >= tierNeed) {
-        for (const b of group) {
+        for (let i = 0; i < glen; i++) {
+          const b = group[i];
           b.workersAssigned = b.workersNeeded;
           b.efficiency = 1;
           totalEmployed += b.workersAssigned;
@@ -695,21 +934,23 @@ export class GameSimulation {
       } else if (remaining > 0) {
         const ratio = remaining / tierNeed;
         let used = 0;
-        for (const b of group) {
+        for (let i = 0; i < glen; i++) {
+          const b = group[i];
           const alloc = Math.min(b.workersNeeded, Math.floor(b.workersNeeded * ratio));
           b.workersAssigned = alloc;
           used += alloc;
         }
         let leftover = remaining - used;
-        for (const b of group) {
-          if (leftover <= 0) break;
+        for (let i = 0; i < glen && leftover > 0; i++) {
+          const b = group[i];
           if (b.workersAssigned < b.workersNeeded) {
             b.workersAssigned++;
             leftover--;
             used++;
           }
         }
-        for (const b of group) {
+        for (let i = 0; i < glen; i++) {
+          const b = group[i];
           b.efficiency =
             b.workersAssigned > 0
               ? Math.max(0.25, b.workersAssigned / b.workersNeeded)
@@ -718,20 +959,17 @@ export class GameSimulation {
         }
         remaining = 0;
       } else {
-        for (const b of group) {
+        for (let i = 0; i < glen; i++) {
+          const b = group[i];
           b.workersAssigned = 0;
           b.efficiency = 0;
         }
       }
     }
 
-    for (const b of this.buildings) {
-      const def = BUILDINGS[b.type];
-      if (b.ruined || (def.workers > 0 && !b.hasRoadAccess)) {
-        b.workersAssigned = 0;
-        b.efficiency = 0;
-      }
-    }
+    this._wfPopSnapshot = population;
+    this._wfRuinedSnapshot = ruinedCount;
+    this._wfSanctSnapshot = completedSanctCount;
 
     this.stats.workforce = workforce;
     this.stats.workersNeeded = totalNeeded;
@@ -745,11 +983,20 @@ export class GameSimulation {
     let woolInStorehouses = 0;
     let oilInStorehouses = 0;
     let marbleInStorehouses = 0;
+    let ruinedCount = 0;
+    let nobleHouses = 0;
+    let completedSanctuaries = 0;
 
-    for (const b of this.buildings) {
-      if (b.ruined) continue;
+    const buildings = this.buildings;
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      if (b.ruined) {
+        ruinedCount++;
+        continue;
+      }
       if (b.type === 'common_house') {
         population += b.inhabitants;
+        if (b.level >= 4) nobleHouses++;
         const tier = HOUSE_TIERS[b.level] || HOUSE_TIERS[0];
         maxPopulation += Math.max(tier.maxPop, b.level === 0 ? HOUSE_TIERS[1].maxPop : tier.maxPop);
       } else if (b.type === 'granary') {
@@ -758,8 +1005,14 @@ export class GameSimulation {
         woolInStorehouses += b.stocks.wool || 0;
         oilInStorehouses += b.stocks.olive_oil || 0;
         marbleInStorehouses += b.stocks.marble || 0;
+      } else if (b.completed && BUILDINGS[b.type].isSanctuary) {
+        completedSanctuaries++;
       }
     }
+
+    this._ruinedCount = ruinedCount;
+    this._nobleHouseCount = nobleHouses;
+    this._completedSanctCount = completedSanctuaries;
 
     this.stats.population = population;
     this.stats.maxPopulation = maxPopulation;
@@ -795,7 +1048,7 @@ export class GameSimulation {
     }
 
     // 2. Main-d'œuvre
-    this.updateWorkforce();
+    this.updateWorkforce(false);
 
     // 3. Immigration & Caravanes marchandes
     this.immigrantTimer -= dt;
@@ -806,12 +1059,21 @@ export class GameSimulation {
 
     this.tradeTimer -= dt;
     if (this.tradeTimer <= 0) {
-      this.tradeTimer = 20.0;
-      this.trySpawnTradeCaravan();
+      const dispatched = this.trySpawnTradeCaravan();
+      let activePosts = 0;
+      for (let i = 0; i < this.buildings.length; i++) {
+        const b = this.buildings[i];
+        if (b.type === 'trading_post' && !b.ruined && b.hasRoadAccess && b.efficiency > 0) {
+          activePosts++;
+        }
+      }
+      this.tradeTimer = dispatched ? Math.max(6.0, 18.0 / Math.max(1, activePosts)) : 3.0;
     }
 
     // 4. Bâtiments
-    for (const b of this.buildings) {
+    const buildings = this.buildings;
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
       if (b.ruined) continue;
       this.updateBuilding(b, dt);
     }
@@ -832,20 +1094,29 @@ export class GameSimulation {
       }
     }
 
-    this.updateWorkforce();
     this.updateStats();
+    if (
+      this.stats.population !== this._wfPopSnapshot ||
+      this._ruinedCount !== this._wfRuinedSnapshot ||
+      this._completedSanctCount !== this._wfSanctSnapshot
+    ) {
+      this.updateWorkforce(true);
+    }
 
-    // 7. Vérification Victoire d'épisode
-    if (!this.victoryReached) {
-      const obj = this.getObjectives();
-      if (obj.allCompleted) {
-        this.victoryReached = true;
-        this.pushNotification(
-          'success',
-          'VICTOIRE ! Olympia rayonne sur toute la Grèce antique — vous êtes Le Maître de l’Olympe !'
-        );
-        this.emitEvent('victory');
-      }
+    // 7. Vérification Victoire d'épisode (O(1) sans allocation)
+    if (
+      !this.victoryReached &&
+      this.stats.population >= 160 &&
+      this._nobleHouseCount >= 4 &&
+      (this.drachmae >= 3000 || this.stats.totalTradeRevenue >= 120) &&
+      this._completedSanctCount >= 1
+    ) {
+      this.victoryReached = true;
+      this.pushNotification(
+        'success',
+        'VICTOIRE ! Olympia rayonne sur toute la Grèce antique — vous êtes Le Maître de l’Olympe !'
+      );
+      this.emitEvent('victory');
     }
   }
 
@@ -893,39 +1164,42 @@ export class GameSimulation {
   getCityStock(resource) {
     if (resource === RESOURCE.WHEAT) {
       return this.buildings
-        .filter((b) => b.type === 'granary' && !b.ruined)
+        .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
         .reduce((sum, b) => sum + b.stock, 0);
     }
     return this.buildings
-      .filter((b) => b.type === 'storehouse' && !b.ruined && b.stocks)
+      .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
       .reduce((sum, b) => sum + (b.stocks[resource] || 0), 0);
   }
 
   getCityFreeSpace(resource) {
     if (resource === RESOURCE.WHEAT) {
       return this.buildings
-        .filter((b) => b.type === 'granary' && !b.ruined)
+        .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
         .reduce((sum, b) => sum + Math.max(0, BUILDINGS.granary.storageCap - b.stock), 0);
     }
     return this.buildings
-      .filter((b) => b.type === 'storehouse' && !b.ruined && b.stocks)
-      .reduce(
-        (sum, b) => sum + Math.max(0, BUILDINGS.storehouse.storageCap - getStorehouseTotal(b)),
-        0
-      );
+      .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
+      .reduce((sum, b) => sum + getStorehouseFreeSpaceFor(b, resource), 0);
   }
 
   trySpawnTradeCaravan() {
-    if (!isRoadTile(this, this.entryTile.gx, this.entryTile.gy)) return;
+    if (!isRoadTile(this, this.entryTile.gx, this.entryTile.gy)) return false;
 
     const posts = this.buildings.filter(
       (b) => b.type === 'trading_post' && !b.ruined && b.hasRoadAccess && b.efficiency > 0 && !b.activeWalkerId
     );
-    if (posts.length === 0) return;
+    if (posts.length === 0) return false;
 
-    // Choisir le premier ordre faisable
+    // Sélection équitable en tourniquet (round-robin) parmi tous les ordres actifs faisables
     let chosenOrder = null;
-    for (const res of TRADABLE_RESOURCES) {
+    let chosenIdx = -1;
+    const count = TRADABLE_RESOURCES.length;
+    const startIdx = ((this.tradeOrderCursor || 0) % count + count) % count;
+
+    for (let offset = 0; offset < count; offset++) {
+      const idx = (startIdx + offset) % count;
+      const res = TRADABLE_RESOURCES[idx];
       const mode = this.tradeOrders[res];
       if (!mode || mode === 'none') continue;
       const offer = getBestTradeOffer(res, mode);
@@ -933,17 +1207,23 @@ export class GameSimulation {
 
       if (mode === 'export' && this.getCityStock(res) >= 1) {
         chosenOrder = { resource: res, mode, price: offer.price, cityName: offer.city.name };
+        chosenIdx = idx;
         break;
       }
       if (mode === 'import' && this.getCityFreeSpace(res) >= 1 && this.drachmae >= offer.price) {
         chosenOrder = { resource: res, mode, price: offer.price, cityName: offer.city.name };
+        chosenIdx = idx;
         break;
       }
     }
 
-    if (!chosenOrder) return;
+    if (!chosenOrder) return false;
 
-    for (const post of posts) {
+    // Rotation équitable entre plusieurs Comptoirs de commerce actifs
+    const postStart = ((this.tradePostCursor || 0) % posts.length + posts.length) % posts.length;
+    for (let pOffset = 0; pOffset < posts.length; pOffset++) {
+      const pIdx = (postStart + pOffset) % posts.length;
+      const post = posts[pIdx];
       const pRoads = getAdjacentRoadTiles(this, post.gx, post.gy, post.w, post.h);
       if (pRoads.length === 0) continue;
       const path = findRoadPath(this, this.entryTile, pRoads, { ignoreRoadblocks: true });
@@ -957,8 +1237,11 @@ export class GameSimulation {
       });
       w.tradeAction = chosenOrder;
       post.activeWalkerId = w.id;
-      return;
+      this.tradeOrderCursor = (chosenIdx + 1) % count;
+      this.tradePostCursor = (pIdx + 1) % posts.length;
+      return true;
     }
+    return false;
   }
 
   executeTradeAtPost(post, tradeAction) {
@@ -971,7 +1254,7 @@ export class GameSimulation {
       let sold = 0;
       if (resource === RESOURCE.WHEAT) {
         for (const g of this.buildings) {
-          if (g.type !== 'granary' || g.ruined || g.stock <= 0 || remaining <= 0) continue;
+          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || g.stock <= 0 || remaining <= 0) continue;
           const take = Math.min(remaining, g.stock);
           g.stock -= take;
           remaining -= take;
@@ -979,7 +1262,7 @@ export class GameSimulation {
         }
       } else {
         for (const s of this.buildings) {
-          if (s.type !== 'storehouse' || s.ruined || !s.stocks || remaining <= 0) continue;
+          if (s.type !== 'storehouse' || s.ruined || !s.hasRoadAccess || !s.stocks || remaining <= 0) continue;
           const avail = s.stocks[resource] || 0;
           if (avail <= 0) continue;
           const take = Math.min(remaining, avail);
@@ -1007,7 +1290,7 @@ export class GameSimulation {
       let bought = 0;
       if (resource === RESOURCE.WHEAT) {
         for (const g of this.buildings) {
-          if (g.type !== 'granary' || g.ruined || remaining <= 0) continue;
+          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || remaining <= 0) continue;
           const space = Math.max(0, BUILDINGS.granary.storageCap - g.stock);
           const put = Math.min(remaining, space);
           g.stock += put;
@@ -1016,8 +1299,8 @@ export class GameSimulation {
         }
       } else {
         for (const s of this.buildings) {
-          if (s.type !== 'storehouse' || s.ruined || !s.stocks || remaining <= 0) continue;
-          const space = Math.max(0, BUILDINGS.storehouse.storageCap - getStorehouseTotal(s));
+          if (s.type !== 'storehouse' || s.ruined || !s.hasRoadAccess || !s.stocks || remaining <= 0) continue;
+          const space = getStorehouseFreeSpaceFor(s, resource);
           const put = Math.min(remaining, space);
           s.stocks[resource] = (s.stocks[resource] || 0) + put;
           remaining -= put;
@@ -1028,6 +1311,7 @@ export class GameSimulation {
         const cost = bought * price;
         this.drachmae -= cost;
         this.stats.totalTradeSpent += cost;
+        this.monthTaxesAccum -= cost;
         this.addFloatingText(
           post.gx + post.w * 0.5,
           post.gy + post.h * 0.5,
@@ -1072,8 +1356,9 @@ export class GameSimulation {
             this.removeWalker(this.walkers[i]);
           }
         }
-        this.mapVersion++;
+        this.markTerrainDirty(b.gx - 1, b.gy - 1, b.gx + b.w, b.gy + b.h);
         this.recomputeAppeal();
+        this.recomputeGroveBonuses();
         this.pushNotification(
           'danger',
           `Effondrement ! ${def.name} est tombé en ruines faute de maintenance.`
@@ -1092,14 +1377,14 @@ export class GameSimulation {
     }
 
     if (!b.hasRoadAccess) return;
-    const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
-    if (adjRoads.length === 0) return;
 
     // Sanctuaires Olympiens : livraisons de Marbre (nécessite ouvriers) puis invocation du Dieu (permanente une fois achevé)
     if (def.isSanctuary) {
       if (!b.completed) {
         if (b.efficiency <= 0) return;
         if (!b.activeBuyerId && b.dispatchCooldown <= 0) {
+          const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+          if (adjRoads.length === 0) return;
           const sent = this.tryDispatchSanctuaryBuilder(b, adjRoads);
           if (!sent) b.dispatchCooldown = 1.5;
         }
@@ -1109,7 +1394,9 @@ export class GameSimulation {
       const godRate = Math.max(0.5, b.efficiency);
       b.spawnCooldown = Math.max(0, b.spawnCooldown - dt * godRate);
       if (!b.activeWalkerId && b.spawnCooldown <= 0) {
-        const startRoad = this.rng.pick(adjRoads);
+        const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+        if (adjRoads.length === 0) return;
+        const startRoad = this.pickPatrolStartRoad(adjRoads);
         const god = this.spawnPatrolWalker(def.godType, startRoad, b.id, 0);
         god.blessCount = 0;
         b.activeWalkerId = god.id;
@@ -1120,7 +1407,7 @@ export class GameSimulation {
 
     if (b.efficiency <= 0) return;
 
-    // Producteurs (avec bonus de bénédiction Zeus +40% / Athéna +50% sur Pressoirs & Bergeries)
+    // Producteurs (bonus Zeus +40% / Athéna +50% sur Pressoirs & Bergeries + bonus Oliveraies sur Pressoirs)
     if (def.produces) {
       let blessMult = 1;
       if (b.blessedTimer > 0) {
@@ -1130,8 +1417,9 @@ export class GameSimulation {
           blessMult = 1.4;
         }
       }
+      const groveMult = b.type === 'olive_press' ? 1 + (b.groveBonus || 0) : 1;
       if (b.stock < def.storageCap) {
-        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult;
+        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult * groveMult;
         while (b.prodProgress >= 1 && b.stock < def.storageCap) {
           b.prodProgress -= 1;
           b.stock++;
@@ -1143,21 +1431,32 @@ export class GameSimulation {
       }
 
       if (b.stock >= def.batchSize && !b.activeWalkerId && b.dispatchCooldown <= 0) {
+        const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+        if (adjRoads.length === 0) return;
         const sent = this.tryDispatchProducerCarrier(b, adjRoads, def.produces);
         if (!sent) b.dispatchCooldown = 1.5;
       }
       return;
     }
 
-    // Agoras
+    // Agoras (prend en compte la cargaison en cours de patrouille pour éviter tout sur-achat destructif)
     if (def.isAgora) {
-      if (b.stock < def.buyThreshold && !b.activeBuyerId && b.dispatchCooldown <= 0) {
+      let adjRoads = null;
+      if (
+        !b.activeBuyerId &&
+        b.dispatchCooldown <= 0 &&
+        this.getAgoraEffectiveStock(b) < def.buyThreshold
+      ) {
+        adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+        if (adjRoads.length === 0) return;
         const sent = this.tryDispatchAgoraBuyer(b, adjRoads, def.agoraResource);
         if (!sent) b.dispatchCooldown = 1.5;
       }
       b.spawnCooldown = Math.max(0, b.spawnCooldown - dt * b.efficiency);
       if (b.stock >= 1 && !b.activeWalkerId && b.spawnCooldown <= 0) {
-        const startRoad = this.rng.pick(adjRoads);
+        if (!adjRoads) adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+        if (adjRoads.length === 0) return;
+        const startRoad = this.pickPatrolStartRoad(adjRoads);
         const take = Math.min(6, b.stock);
         b.stock -= take;
         const w = this.spawnPatrolWalker(def.patrolWalker, startRoad, b.id, take, def.agoraResource);
@@ -1171,7 +1470,9 @@ export class GameSimulation {
     if (def.patrolWalker) {
       b.spawnCooldown = Math.max(0, b.spawnCooldown - dt * b.efficiency);
       if (!b.activeWalkerId && b.spawnCooldown <= 0) {
-        const startRoad = this.rng.pick(adjRoads);
+        const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+        if (adjRoads.length === 0) return;
+        const startRoad = this.pickPatrolStartRoad(adjRoads);
         const w = this.spawnPatrolWalker(def.patrolWalker, startRoad, b.id, 0);
         b.activeWalkerId = w.id;
         b.spawnCooldown = def.patrolCooldown;
@@ -1211,7 +1512,8 @@ export class GameSimulation {
   updateHouse(house, dt) {
     if (house.level > 0 && house.inhabitants > 0) {
       house.water = Math.max(0, house.water - 1.4 * dt);
-      house.food = Math.max(0, house.food - 0.06 * house.inhabitants * dt);
+      const foodDecay = Math.min(2.6, 0.05 * house.inhabitants);
+      house.food = Math.max(0, house.food - foodDecay * dt);
       if (house.level >= 3) {
         house.hygiene = Math.max(0, house.hygiene - 0.85 * dt);
       }
@@ -1297,38 +1599,64 @@ export class GameSimulation {
 
   tryDispatchProducerCarrier(producer, adjRoads, resource) {
     const isWheat = resource === RESOURCE.WHEAT;
+    const def = BUILDINGS[producer.type];
+    const amount = Math.min(def.batchSize, producer.stock);
+    if (amount <= 0) return false;
+
     const destinations = this.buildings.filter((b) => {
       if (b.ruined) return false;
       if (isWheat) return b.type === 'granary' && b.stock < BUILDINGS.granary.storageCap;
-      return b.type === 'storehouse' && getStorehouseTotal(b) < BUILDINGS.storehouse.storageCap;
+      return b.type === 'storehouse' && getStorehouseFreeSpaceFor(b, resource) > 0;
     });
     if (destinations.length === 0) return false;
 
-    let best = null;
+    let bestFull = null;
+    let bestPartial = null;
     for (const dest of destinations) {
       const dRoads = getAdjacentRoadTiles(this, dest.gx, dest.gy, dest.w, dest.h);
       if (dRoads.length === 0) continue;
+      const space = isWheat
+        ? Math.max(0, BUILDINGS.granary.storageCap - dest.stock)
+        : getStorehouseFreeSpaceFor(dest, resource);
+      if (space <= 0) continue;
       for (const start of adjRoads) {
         const path = findRoadPath(this, start, dRoads, { ignoreRoadblocks: true });
-        if (path && (!best || path.length < best.path.length)) {
-          best = { dest, start, path };
+        if (!path) continue;
+        if (space >= amount) {
+          if (!bestFull || path.length < bestFull.path.length) {
+            bestFull = { dest, start, path, space };
+          }
+        } else if (!bestPartial || path.length < bestPartial.path.length) {
+          bestPartial = { dest, start, path, space };
         }
       }
     }
 
+    const best = bestFull || bestPartial;
     if (!best) return false;
-    const def = BUILDINGS[producer.type];
-    const amount = Math.min(def.batchSize, producer.stock);
-    producer.stock -= amount;
+    const load = Math.min(amount, best.space);
+    if (load <= 0) return false;
+    producer.stock -= load;
     const walkerType = isWheat ? 'wheat_carrier' : 'goods_carrier';
     const w = this.spawnTargetedWalker(walkerType, best.start, best.path, {
       homeBuildingId: producer.id,
       targetBuildingId: best.dest.id,
-      cargo: amount,
+      cargo: load,
       resource,
     });
     producer.activeWalkerId = w.id;
     return true;
+  }
+
+  getAgoraEffectiveStock(agora) {
+    if (!agora || agora.ruined) return 0;
+    let total = agora.stock || 0;
+    for (const w of this.walkers) {
+      if (w.homeBuildingId === agora.id && w.cargo > 0) {
+        total += w.cargo;
+      }
+    }
+    return total;
   }
 
   tryDispatchAgoraBuyer(agora, adjRoads, resource) {
@@ -1502,6 +1830,31 @@ export class GameSimulation {
       return;
     }
 
+    // Si un barrage routier vient d'être posé devant un patrouilleur en plein pas, le rediriger immédiatement
+    if (
+      w.mode === 'patrol' &&
+      w.state === 'patrol' &&
+      hasRoadblock(this, w.nextTile.gx, w.nextTile.gy)
+    ) {
+      w.nextTile = null;
+      w.moveProgress = 0;
+      w.wx = w.gx + 0.5;
+      w.wy = w.gy + 0.5;
+      const alt = chooseNextPatrolStep(this, { gx: w.gx, gy: w.gy }, w.prevTile, this.rng);
+      if (alt) {
+        w.nextTile = alt;
+      } else {
+        w.state = 'returning';
+        const ok = this.routeWalkerToBuilding(w, w.homeBuildingId, true);
+        if (!ok) {
+          this.removeWalker(w);
+        } else if (!w.nextTile) {
+          this.onWalkerArrived(w);
+        }
+      }
+      return;
+    }
+
     const stepDelta = def.speed * dt;
     w.moveProgress += stepDelta;
 
@@ -1549,6 +1902,9 @@ export class GameSimulation {
     );
     if (sanctuary.marbleDelivered >= sanctuary.marbleNeeded) {
       sanctuary.completed = true;
+      sanctuary.workersNeeded = 0;
+      sanctuary.workersAssigned = 0;
+      sanctuary.efficiency = 1;
       sanctuary.spawnCooldown = 0.25;
       const def = BUILDINGS[sanctuary.type];
       this.recomputeAppeal();
@@ -1648,7 +2004,7 @@ export class GameSimulation {
             w.cargo -= delivered;
             this.stats.totalWheatDelivered += delivered;
           } else if (dest.type === 'storehouse' && dest.stocks && w.resource) {
-            const space = Math.max(0, BUILDINGS.storehouse.storageCap - getStorehouseTotal(dest));
+            const space = getStorehouseFreeSpaceFor(dest, w.resource);
             const delivered = Math.min(w.cargo, space);
             dest.stocks[w.resource] = (dest.stocks[w.resource] || 0) + delivered;
             w.cargo -= delivered;
@@ -1677,18 +2033,25 @@ export class GameSimulation {
       return;
     }
 
-    // Acheteuse d'Agora
+    // Acheteuse d'Agora (ne prélève jamais plus que la capacité libre réelle, cargaison des patrouilleurs incluse)
     if (w.type === 'agora_buyer') {
       if (w.state === 'outbound') {
         const src = this.getBuildingById(w.targetBuildingId);
-        if (src && !src.ruined) {
+        const agoraHome = this.getBuildingById(w.homeBuildingId);
+        const agoraCap = agoraHome ? BUILDINGS[agoraHome.type].storageCap || 12 : 12;
+        const agoraSpace =
+          agoraHome && !agoraHome.ruined
+            ? Math.max(0, agoraCap - this.getAgoraEffectiveStock(agoraHome))
+            : 0;
+        const maxTake = Math.min(8, agoraSpace);
+        if (src && !src.ruined && maxTake > 0) {
           if (src.type === 'granary' && src.stock > 0) {
-            const taken = Math.min(8, src.stock);
+            const taken = Math.min(maxTake, src.stock);
             src.stock -= taken;
             w.cargo = taken;
           } else if (src.type === 'storehouse' && src.stocks && w.resource) {
             const avail = src.stocks[w.resource] || 0;
-            const taken = Math.min(8, avail);
+            const taken = Math.min(maxTake, avail);
             src.stocks[w.resource] = avail - taken;
             w.cargo = taken;
           }
@@ -1734,7 +2097,8 @@ export class GameSimulation {
 
   applyPatrolEffectAt(w, gx, gy) {
     const radius = WALKERS[w.type].serviceRadius || 2;
-    const visited = new Set();
+    const visited = this._patrolVisited;
+    visited.clear();
 
     const minX = Math.max(0, gx - radius);
     const maxX = Math.min(this.width - 1, gx + radius);
@@ -1763,8 +2127,8 @@ export class GameSimulation {
           b.culture = Math.min(100, b.culture + 75);
           b.cultureTimers.drama = 100;
         } else if (w.type === 'market_lady' && b.type === 'common_house') {
-          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 75) {
-            b.food = Math.min(100, b.food + 45);
+          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 85) {
+            b.food = Math.min(100, b.food + 50);
             w.cargo--;
             this.stats.totalWheatDistributed++;
           }
@@ -1864,33 +2228,90 @@ export class GameSimulation {
       if (this.roadblocks[i] === 1) roadblockIndices.push(i);
     }
 
-    const buildings = this.buildings.map((b) => ({
-      id: b.id,
-      type: b.type,
-      gx: b.gx,
-      gy: b.gy,
-      damage: b.damage,
-      ruined: b.ruined,
-      stock: b.stock,
-      stocks: b.stocks ? { ...b.stocks } : null,
-      prodProgress: b.prodProgress,
-      marbleDelivered: b.marbleDelivered,
-      completed: b.completed,
-      blessedTimer: b.blessedTimer,
-      blessedBy: b.blessedBy,
-      level: b.level,
-      inhabitants: b.inhabitants,
-      water: b.water,
-      food: b.food,
-      wool: b.wool,
-      oil: b.oil,
-      hygiene: b.hygiene,
-      culture: b.culture,
-      cultureTimers: { ...b.cultureTimers },
-      evolutionTimer: b.evolutionTimer,
-      growthProgress: b.growthProgress,
-      lastTaxMonthKey: b.lastTaxMonthKey,
-    }));
+    // Préserver les cargaisons en transit lors de la sauvegarde (y compris débordement producteur -> cible) sans muter l'état vivant
+    const shadowById = new Map();
+    for (const b of this.buildings) {
+      shadowById.set(b.id, {
+        b,
+        stock: b.stock,
+        stocks: b.stocks ? { ...b.stocks } : null,
+        marbleDelivered: b.marbleDelivered,
+      });
+    }
+
+    for (const w of this.walkers) {
+      if (!w.cargo || w.cargo <= 0 || !w.homeBuildingId) continue;
+      const homeShadow = shadowById.get(w.homeBuildingId);
+      if (!homeShadow || homeShadow.b.ruined) continue;
+      const homeDef = BUILDINGS[homeShadow.b.type];
+
+      if (w.type === 'sanctuary_builder' && homeDef?.isSanctuary) {
+        homeShadow.marbleDelivered = Math.min(
+          homeShadow.b.marbleNeeded,
+          homeShadow.marbleDelivered + w.cargo
+        );
+      } else if (
+        w.type === 'agora_buyer' ||
+        w.type === 'market_lady' ||
+        w.type === 'wool_lady' ||
+        w.type === 'oil_lady'
+      ) {
+        const cap = homeDef?.storageCap || 12;
+        homeShadow.stock = Math.min(cap, homeShadow.stock + w.cargo);
+      } else if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+        const cap = homeDef?.storageCap || 12;
+        const spaceHome = Math.max(0, cap - homeShadow.stock);
+        const putHome = Math.min(w.cargo, spaceHome);
+        homeShadow.stock += putHome;
+        const overflow = w.cargo - putHome;
+        if (overflow > 0 && w.state === 'outbound' && w.targetBuildingId) {
+          const targetShadow = shadowById.get(w.targetBuildingId);
+          if (targetShadow && !targetShadow.b.ruined) {
+            if (w.type === 'wheat_carrier' && targetShadow.b.type === 'granary') {
+              const gSpace = Math.max(0, BUILDINGS.granary.storageCap - targetShadow.stock);
+              targetShadow.stock += Math.min(overflow, gSpace);
+            } else if (targetShadow.b.type === 'storehouse' && targetShadow.stocks && w.resource) {
+              const fakeStore = { ruined: false, stocks: targetShadow.stocks };
+              const sSpace = getStorehouseFreeSpaceFor(fakeStore, w.resource);
+              targetShadow.stocks[w.resource] =
+                (targetShadow.stocks[w.resource] || 0) + Math.min(overflow, sSpace);
+            }
+          }
+        }
+      }
+    }
+
+    const buildings = this.buildings.map((b) => {
+      const def = BUILDINGS[b.type];
+      const sh = shadowById.get(b.id);
+      return {
+        id: b.id,
+        type: b.type,
+        gx: b.gx,
+        gy: b.gy,
+        damage: b.damage,
+        ruined: b.ruined,
+        stock: sh.stock,
+        stocks: sh.stocks ? { ...sh.stocks } : null,
+        prodProgress: b.prodProgress,
+        marbleDelivered: sh.marbleDelivered,
+        completed: def?.isSanctuary ? b.completed || sh.marbleDelivered >= b.marbleNeeded : b.completed,
+        blessedTimer: b.blessedTimer,
+        blessedBy: b.blessedBy,
+        level: b.level,
+        inhabitants: b.inhabitants,
+        water: b.water,
+        food: b.food,
+        wool: b.wool,
+        oil: b.oil,
+        hygiene: b.hygiene,
+        culture: b.culture,
+        cultureTimers: { ...b.cultureTimers },
+        evolutionTimer: b.evolutionTimer,
+        growthProgress: b.growthProgress,
+        lastTaxMonthKey: b.lastTaxMonthKey,
+      };
+    });
 
     return {
       version: 2,
@@ -1905,7 +2326,11 @@ export class GameSimulation {
       drachmae: this.drachmae,
       totalTaxesCollected: this.totalTaxesCollected,
       totalWagesPaid: this.totalWagesPaid,
+      monthTaxesAccum: this.monthTaxesAccum,
       lastMonthNet: this.lastMonthNet,
+      lastTreasuryAlertMonth: this.lastTreasuryAlertMonth,
+      tradeOrderCursor: this.tradeOrderCursor,
+      tradePostCursor: this.tradePostCursor,
       victoryReached: this.victoryReached,
       victoryAcknowledged: this.victoryAcknowledged,
       tradeOrders: { ...this.tradeOrders },
@@ -1960,6 +2385,7 @@ export class GameSimulation {
         const def = BUILDINGS[raw.type];
         if (!def) continue;
         maxId = Math.max(maxId, raw.id || 0);
+        const isDoneSanct = def.isSanctuary && Boolean(raw.completed);
         const b = {
           id: raw.id || ++maxId,
           type: raw.type,
@@ -1968,8 +2394,8 @@ export class GameSimulation {
           w: def.w,
           h: def.h,
           workersAssigned: 0,
-          workersNeeded: def.workers,
-          efficiency: def.workers === 0 ? 1 : 0,
+          workersNeeded: isDoneSanct ? 0 : def.workers,
+          efficiency: def.workers === 0 || isDoneSanct ? 1 : 0,
           hasRoadAccess: false,
           damage: raw.damage || 0,
           ruined: Boolean(raw.ruined),
@@ -1982,6 +2408,8 @@ export class GameSimulation {
               }
             : null,
           prodProgress: raw.prodProgress || 0,
+          groveBonus: 0,
+          nearbyGroveCount: 0,
           spawnCooldown: 0.8,
           dispatchCooldown: 0,
           activeWalkerId: null,
@@ -2016,6 +2444,7 @@ export class GameSimulation {
           }
         }
         sim.buildings.push(b);
+        sim.buildingById.set(b.id, b);
       }
     }
 
@@ -2028,7 +2457,11 @@ export class GameSimulation {
     sim.drachmae = data.drachmae ?? INITIAL_DRACHMAE;
     sim.totalTaxesCollected = data.totalTaxesCollected || 0;
     sim.totalWagesPaid = data.totalWagesPaid || 0;
+    sim.monthTaxesAccum = data.monthTaxesAccum || 0;
     sim.lastMonthNet = data.lastMonthNet || 0;
+    sim.lastTreasuryAlertMonth = data.lastTreasuryAlertMonth ?? -999;
+    sim.tradeOrderCursor = data.tradeOrderCursor || 0;
+    sim.tradePostCursor = data.tradePostCursor || 0;
     sim.victoryReached = Boolean(data.victoryReached);
     sim.victoryAcknowledged = Boolean(data.victoryAcknowledged);
     if (data.tradeOrders) {
@@ -2042,11 +2475,31 @@ export class GameSimulation {
 
     sim.refreshRoadAccess();
     sim.recomputeAppeal();
-    sim.updateWorkforce();
+    sim.recomputeGroveBonuses();
+    sim.updateWorkforce(true);
     sim.updateStats();
     sim.mapVersion++;
+    sim._fullInvalidationVersion = sim.mapVersion;
+    sim._terrainChanges.length = 0;
     sim.pushNotification('success', 'Partie chargée avec succès !');
     return sim;
+  }
+
+  hasReachableBuilding(fromBuilding, predicate) {
+    const startRoads = getAdjacentRoadTiles(this, fromBuilding.gx, fromBuilding.gy, fromBuilding.w, fromBuilding.h);
+    if (startRoads.length === 0) return false;
+    const targets = this.buildings.filter((t) => !t.ruined && t.id !== fromBuilding.id && predicate(t));
+    if (targets.length === 0) return false;
+    const allTargetRoads = [];
+    for (const t of targets) {
+      const tr = getAdjacentRoadTiles(this, t.gx, t.gy, t.w, t.h);
+      for (const r of tr) allTargetRoads.push(r);
+    }
+    if (allTargetRoads.length === 0) return false;
+    for (const s of startRoads) {
+      if (findRoadPath(this, s, allTargetRoads, { ignoreRoadblocks: true })) return true;
+    }
+    return false;
   }
 
   getBuildingDiagnosis(b) {
@@ -2078,8 +2531,8 @@ export class GameSimulation {
       const missing = [];
       if (b.water < nextTier.reqWater) missing.push(`eau ≥ ${nextTier.reqWater}%`);
       if (b.food < nextTier.reqFood) missing.push(`blé ≥ ${nextTier.reqFood}%`);
-      if (b.wool < nextTier.reqWool) missing.push(`laine ≥ ${nextTier.reqWool}% (Étal de laine)`);
-      if (b.oil < nextTier.reqOil) missing.push(`huile ≥ ${nextTier.reqOil}% (Étal d’huile)`);
+      if (b.wool < nextTier.reqWool) missing.push(`laine ≥ ${nextTier.reqWool}% (Bergerie → Entrepôt → Étal de laine)`);
+      if (b.oil < nextTier.reqOil) missing.push(`huile ≥ ${nextTier.reqOil}% (Pressoir + Oliveraies → Entrepôt → Étal d’huile)`);
       if (b.hygiene < nextTier.reqHygiene) missing.push(`hygiène ≥ ${nextTier.reqHygiene}% (Infirmerie)`);
       if (b.culture < nextTier.reqCulture) missing.push(`culture ≥ ${nextTier.reqCulture}%`);
       const disc = countActiveDisciplines(b);
@@ -2096,12 +2549,33 @@ export class GameSimulation {
       return `Pour atteindre ${nextTier.name} : ${missing.join(', ')}.`;
     }
 
+    if (def.isOliveGrove) {
+      const radius = def.groveRadius || 4;
+      const pressesInRange = this.buildings.filter(
+        (other) => !other.ruined && other.type === 'olive_press' && boxChebyshevDist(b, other) <= radius
+      );
+      if (pressesInRange.length === 0) {
+        return `Aucun Pressoir à olives à portée (≤ ${radius} tuiles) : bâtissez un Pressoir à olives à proximité pour transformer ces olives en huile.`;
+      }
+      return `Oliveraie productive : alimente ${pressesInRange.length} Pressoir(s) à olives voisin(s) (+${Math.round((def.groveYieldBonus || 0.45) * 100)} % de rendement chacun).`;
+    }
+
     if (def.isSanctuary) {
       if (!b.hasRoadAccess) {
         return 'Tracez une route contre ce Sanctuaire pour permettre les livraisons de Marbre et le passage divin.';
       }
       if (!b.completed) {
-        return `Construction en cours : ${b.marbleDelivered} / ${b.marbleNeeded} blocs de Marbre livrés. Stockez du Marbre dans un Entrepôt relié par la route.`;
+        if (b.workersAssigned === 0) {
+          return `Chantier à l’arrêt : aucun ouvrier affecté (0/${b.workersNeeded}). Augmentez votre population pour acheminer le Marbre.`;
+        }
+        const hasMarble = this.hasReachableBuilding(
+          b,
+          (t) => t.type === 'storehouse' && t.stocks && (t.stocks.marble || 0) > 0
+        );
+        if (!hasMarble && !b.activeBuyerId) {
+          return `En attente de Marbre (${b.marbleDelivered}/${b.marbleNeeded}) : extrayez du Marbre (Carrière → Entrepôt relié) ou importez-en par le Commerce (T).`;
+        }
+        return `Construction en cours : ${b.marbleDelivered} / ${b.marbleNeeded} blocs de Marbre livrés depuis l’Entrepôt.`;
       }
       return b.type === 'sanctuary_zeus'
         ? 'Sanctuaire achevé ! Zeus arpente vos rues, bénissant impôts (+35 %) et ateliers (+40 %).'
@@ -2109,10 +2583,20 @@ export class GameSimulation {
     }
 
     if (def.isTradingPost) {
-      if (!b.hasRoadAccess) return 'Reliez ce Comptoir à la route royale pour recevoir les caravanes grecques.';
+      if (!b.hasRoadAccess) {
+        return 'Reliez ce Comptoir à la route royale pour recevoir les caravanes grecques.';
+      }
+      if (b.workersAssigned === 0) {
+        return `Aucun ouvrier affecté (0/${b.workersNeeded}) : augmentez votre main-d’œuvre pour ouvrir ce Comptoir aux caravanes.`;
+      }
+      const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
+      const royalPath = findRoadPath(this, this.entryTile, adjRoads, { ignoreRoadblocks: true });
+      if (!royalPath) {
+        return 'Ce Comptoir n’est pas relié à la route royale d’entrée : les caravanes ne peuvent pas y accéder.';
+      }
       const activeOrders = TRADABLE_RESOURCES.filter((r) => this.tradeOrders[r] !== 'none');
       if (activeOrders.length === 0) {
-        return 'Aucun ordre actif : ouvrez la Carte de la Grèce (⛵ Commerce ou touche T) pour exporter ou importer.';
+        return 'Aucun ordre actif : ouvrez la Carte de la Grèce (Commerce ou touche T) pour exporter ou importer.';
       }
       return `Comptoir actif (${activeOrders.length} route(s) ouverte(s)). Les caravanes arrivent par la route royale.`;
     }
@@ -2124,21 +2608,106 @@ export class GameSimulation {
       if (b.workersAssigned === 0) {
         return 'Aucun ouvrier disponible : construisez ou faites évoluer vos maisons pour accroître la main-d’œuvre.';
       }
-      if (b.workersAssigned < b.workersNeeded) {
-        return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)}%.`;
+
+      if (def.produces) {
+        const isWheat = def.produces === RESOURCE.WHEAT;
+        const destType = isWheat ? 'granary' : 'storehouse';
+        const destName = isWheat ? 'Grenier' : 'Entrepôt';
+        const resLabel = RESOURCE_LABELS[def.produces] || def.produces;
+
+        const anyDest = this.buildings.some((t) => !t.ruined && t.type === destType);
+        if (!anyDest) {
+          return `Aucun ${destName} bâti ! Construisez un ${destName} relié par la route pour stocker votre ${resLabel}.`;
+        }
+        const anyReachableDest = this.hasReachableBuilding(b, (t) => t.type === destType);
+        if (!anyReachableDest) {
+          return `Aucun ${destName} relié par la route : raccordez ce bâtiment à un ${destName} pour livrer la production.`;
+        }
+        if (b.stock >= def.batchSize && !b.activeWalkerId) {
+          const hasFreeSpace = this.hasReachableBuilding(b, (t) =>
+            isWheat
+              ? t.type === 'granary' && t.stock < BUILDINGS.granary.storageCap
+              : t.type === 'storehouse' && getStorehouseFreeSpaceFor(t, def.produces) > 0
+          );
+          if (!hasFreeSpace) {
+            const canExport = Boolean(getBestTradeOffer(def.produces, 'export'));
+            if (canExport) {
+              return `${destName} plein pour ${resLabel} ! Bâtissez un 2e ${destName}, distribuez via un Étal ou exportez via le Commerce (T).`;
+            }
+            return `${destName} plein pour ${resLabel} ! Bâtissez un 2e ${destName}, ajoutez une Agora (Nourriture) ou construisez plus de maisons.`;
+          }
+        }
+
+        const staffNote =
+          b.workersAssigned < b.workersNeeded
+            ? ` · effectif ${b.workersAssigned}/${b.workersNeeded} (${Math.round(b.efficiency * 100)} %)`
+            : '';
+
+        if (b.type === 'olive_press') {
+          const bonusPct = Math.round((b.groveBonus || 0) * 100);
+          if (bonusPct > 0) {
+            return `Pressoir actif (+${bonusPct} % grâce aux oliveraies voisines${staffNote}). Expédie l’huile par lots de ${def.batchSize} vers l’Entrepôt.`;
+          }
+          return `Pressoir actif (rendement de base${staffNote}). Plantez jusqu’à 3 Oliveraies à ≤ 4 tuiles pour booster la récolte (+45 % chacune) !`;
+        }
+
+        if (b.workersAssigned < b.workersNeeded) {
+          return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)} %.`;
+        }
+        return `Production active : expédie ${resLabel} par lots de ${def.batchSize} vers le ${destName}.`;
       }
-      if (def.produces && b.stock >= def.batchSize && !b.activeWalkerId) {
-        const destName = def.produces === RESOURCE.WHEAT ? 'Grenier' : 'Entrepôt';
-        return `Production prête : reliez un ${destName} disposant d’espace libre par la route.`;
-      }
-      if (def.isAgora && b.stock === 0 && !b.activeBuyerId) {
-        const srcName = def.agoraResource === RESOURCE.WHEAT ? 'Grenier' : 'Entrepôt';
+
+      if (def.isAgora) {
+        const isWheat = def.agoraResource === RESOURCE.WHEAT;
+        const srcName = isWheat ? 'Grenier' : 'Entrepôt';
         const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
-        return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke du/de la ${resName}.`;
+        const effStock = this.getAgoraEffectiveStock(b);
+        if (effStock === 0 && !b.activeBuyerId) {
+          const hasSupply = this.hasReachableBuilding(b, (t) =>
+            isWheat
+              ? t.type === 'granary' && t.stock > 0
+              : t.type === 'storehouse' && t.stocks && (t.stocks[def.agoraResource] || 0) > 0
+          );
+          if (!hasSupply) {
+            if (def.agoraResource === RESOURCE.OLIVE_OIL) {
+              return 'Étal vide : aucune Huile d’olive dans un Entrepôt relié. Bâtissez un Pressoir à olives (+ Oliveraies) et un Entrepôt reliés par la route.';
+            }
+            if (def.agoraResource === RESOURCE.WOOL) {
+              return 'Étal vide : aucune Laine dans un Entrepôt relié. Bâtissez une Bergerie et un Entrepôt reliés par la route.';
+            }
+            return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke du ${resName}.`;
+          }
+        }
+        if (b.workersAssigned < b.workersNeeded) {
+          return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)} %.`;
+        }
+        if (def.agoraResource === RESOURCE.OLIVE_OIL) {
+          const hasEligible = this.buildings.some((h) => h.type === 'common_house' && !h.ruined && h.level >= 4);
+          if (!hasEligible) {
+            return `Stock prêt (${effStock}/${def.storageCap}). L’huile d’olive ravitaille les maisons de Niveau 4+ (Résidences crétoises et supérieures).`;
+          }
+        } else if (def.agoraResource === RESOURCE.WOOL) {
+          const hasEligible = this.buildings.some((h) => h.type === 'common_house' && !h.ruined && h.level >= 3);
+          if (!hasEligible) {
+            return `Stock prêt (${effStock}/${def.storageCap}). La laine ravitaille les maisons de Niveau 3+ (Maisons de briques et supérieures).`;
+          }
+        }
+        return `Distribution active (${effStock}/${def.storageCap} ${resName}) sur les routes voisines.`;
       }
+
       if (def.isStorehouse) {
         const total = getStorehouseTotal(b);
-        return `Entrepôt actif (${total}/${def.storageCap} unités). Reçoit laine, huile d’olive et marbre.`;
+        const freeWool = getStorehouseFreeSpaceFor(b, RESOURCE.WOOL);
+        const freeOil = getStorehouseFreeSpaceFor(b, RESOURCE.OLIVE_OIL);
+        const freeMarble = getStorehouseFreeSpaceFor(b, RESOURCE.MARBLE);
+        if (total >= def.storageCap) {
+          return `Entrepôt plein (${total}/${def.storageCap}) ! Construisez un second Entrepôt, distribuez via les Étals ou exportez via le Commerce (T).`;
+        }
+        return `Entrepôt actif (${total}/${def.storageCap} — places libres : Laine ${freeWool}, Huile ${freeOil}, Marbre ${freeMarble} ; ${STOREHOUSE_BAY_RESERVE} places garanties par ressource).`;
+      }
+
+      if (b.workersAssigned < b.workersNeeded) {
+        return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)} %.`;
       }
       return 'Fonctionnement nominal. Les promeneurs assurent le service sur les routes voisines.';
     }

@@ -143,18 +143,18 @@ export function drawAegeanShips(ctx, sim, cam, animTime) {
       ctx.closePath();
       ctx.fill();
 
-      // Petites rames rythmées
+      // Petites rames rythmées (batchées en un seul tracé)
       if (z >= 0.45) {
         const oarSwing = Math.sin(animTime * 5.8 + i) * 1.6 * z;
         ctx.strokeStyle = '#c9a672';
         ctx.lineWidth = Math.max(0.6, 0.9 * z);
+        ctx.beginPath();
         for (let k = -2; k <= 2; k++) {
           const ox = sx + k * 3.2 * z;
-          ctx.beginPath();
           ctx.moveTo(ox, sy + 1.5 * z);
           ctx.lineTo(ox - facing * 1.5 * z + oarSwing, sy + 5.2 * z);
-          ctx.stroke();
         }
+        ctx.stroke();
       }
 
       // Mât & voile carrée crème à bande terre cuite/bordeaux
@@ -369,47 +369,134 @@ export function drawAmbientBirds(ctx, sim, cam, animTime) {
 }
 
 const lightingGradCache = new WeakMap();
+let cachedCloudWisp = undefined;
+let cachedLightingLayer = null;
+let cachedLightingW = -1;
+let cachedLightingH = -1;
+
+function getSoftCloudWisp() {
+  if (cachedCloudWisp !== undefined) return cachedCloudWisp;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    cachedCloudWisp = null;
+    return null;
+  }
+  const c = document.createElement('canvas');
+  if (!c || typeof c.getContext !== 'function') {
+    cachedCloudWisp = null;
+    return null;
+  }
+  c.width = 160;
+  c.height = 96;
+  const gctx = c.getContext('2d');
+  if (!gctx || typeof gctx.createRadialGradient !== 'function') {
+    cachedCloudWisp = null;
+    return null;
+  }
+  // Trois volutes organiques ultra-douces fondues à 0 % sur les bords (zéro contour d'ovale !)
+  const puffs = [
+    { x: 64, y: 48, r: 46, a: 0.028 },
+    { x: 96, y: 44, r: 42, a: 0.024 },
+    { x: 80, y: 56, r: 38, a: 0.020 },
+  ];
+  for (const p of puffs) {
+    const grad = gctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.r);
+    grad.addColorStop(0, `rgba(22, 46, 72, ${p.a})`);
+    grad.addColorStop(0.5, `rgba(22, 46, 72, ${(p.a * 0.42).toFixed(4)})`);
+    grad.addColorStop(1, 'rgba(22, 46, 72, 0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, c.width, c.height);
+  }
+  cachedCloudWisp = c;
+  return cachedCloudWisp;
+}
+
+function getStaticLightingLayer(viewW, viewH) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return null;
+  }
+  if (cachedLightingLayer && cachedLightingW === viewW && cachedLightingH === viewH) {
+    return cachedLightingLayer;
+  }
+  // Pré-cuisson à résolution réduite (les gradients radiaux très doux s'interpolent sans perte visible)
+  const scale = Math.min(0.5, 640 / Math.max(1, viewW));
+  const lw = Math.max(64, Math.round(viewW * scale));
+  const lh = Math.max(64, Math.round(viewH * scale));
+  const c = cachedLightingLayer || document.createElement('canvas');
+  if (!c || typeof c.getContext !== 'function') return null;
+  c.width = lw;
+  c.height = lh;
+  const gctx = c.getContext('2d');
+  if (!gctx || typeof gctx.createRadialGradient !== 'function') return null;
+
+  gctx.clearRect(0, 0, lw, lh);
+  const sunR = Math.max(lw, lh) * 0.62;
+  const sunGrad = gctx.createRadialGradient(0, 0, Math.max(1, 10 * scale), 0, 0, sunR);
+  sunGrad.addColorStop(0, 'rgba(255, 242, 196, 0.12)');
+  sunGrad.addColorStop(0.5, 'rgba(255, 240, 188, 0.035)');
+  sunGrad.addColorStop(1, 'rgba(255, 240, 188, 0)');
+  gctx.fillStyle = sunGrad;
+  gctx.fillRect(0, 0, lw, lh);
+
+  const cx = lw * 0.5;
+  const cy = lh * 0.5;
+  const outerR = Math.hypot(cx, cy);
+  const vigGrad = gctx.createRadialGradient(cx, cy, outerR * 0.68, cx, cy, outerR);
+  vigGrad.addColorStop(0, 'rgba(20, 52, 82, 0)');
+  vigGrad.addColorStop(1, 'rgba(20, 52, 82, 0.065)');
+  gctx.fillStyle = vigGrad;
+  gctx.fillRect(0, 0, lw, lh);
+
+  cachedLightingLayer = c;
+  cachedLightingW = viewW;
+  cachedLightingH = viewH;
+  return c;
+}
 
 /**
- * 4. Ombres de nuages très douces, halo solaire matinal haut-gauche & vignettage ultra-discret.
- * Zéro assombrissement du centre ! Gradients mis en cache par viewport pour 60 FPS.
+ * 4. Volutes d'ombres de nuages ultra-fondues, halo solaire matinal haut-gauche & vignettage discret.
+ * Zéro contour ovale net, zéro assombrissement du centre, gradients & sprites mis en cache pour 60 FPS.
  */
 export function drawMediterraneanLighting(ctx, cam, animTime, viewW, viewH) {
   const z = cam.zoom;
   ctx.save();
 
-  // 4a. Ombres de nuages glissant très lentement en coordonnées monde
-  const driftX = (animTime * 11) % 3600;
-  const driftY = (animTime * 5) % 2400;
-  ctx.fillStyle = 'rgba(16, 42, 68, 0.042)';
-  for (let i = 0; i < 4; i++) {
-    const rawWx = ((i * 920 + driftX) % 3600) - 1800;
-    const rawWy = ((i * 610 + driftY) % 2400) + 120;
-    const sp = worldIsoToScreen(rawWx, rawWy, cam);
-    const rx = (210 + (i % 2) * 70) * z;
-    const ry = (88 + (i % 3) * 26) * z;
-    if (sp.sx + rx < 0 || sp.sx - rx > viewW || sp.sy + ry < 0 || sp.sy - ry > viewH) continue;
-    ctx.beginPath();
-    ctx.ellipse(sp.sx, sp.sy, rx, ry, -0.14, 0, Math.PI * 2);
-    ctx.fill();
+  // 4a. Ombres de nuages fondues (sprite radial pré-rendu une seule fois, zéro bord net)
+  const wisp = getSoftCloudWisp();
+  if (wisp && typeof ctx.drawImage === 'function') {
+    const driftX = (animTime * 9) % 3800;
+    const driftY = (animTime * 4) % 2600;
+    for (let i = 0; i < 3; i++) {
+      const rawWx = ((i * 1240 + driftX) % 3800) - 1900;
+      const rawWy = ((i * 830 + driftY) % 2600) + 140;
+      const sp = worldIsoToScreen(rawWx, rawWy, cam);
+      const w = (460 + (i % 2) * 140) * z;
+      const h = (250 + (i % 3) * 65) * z;
+      if (sp.sx + w * 0.5 < 0 || sp.sx - w * 0.5 > viewW || sp.sy + h * 0.5 < 0 || sp.sy - h * 0.5 > viewH) {
+        continue;
+      }
+      ctx.drawImage(wisp, sp.sx - w * 0.5, sp.sy - h * 0.5, w, h);
+    }
   }
 
-  // 4b & 4c. Halo solaire doré & vignettage atmosphérique ultra-léger (gradients en cache)
-  if (typeof ctx.createRadialGradient === 'function') {
+  // 4b & 4c. Halo solaire doré matinal & vignettage atmosphérique ultra-léger (calque offscreen pré-cuit)
+  const lightingLayer = typeof ctx.drawImage === 'function' ? getStaticLightingLayer(viewW, viewH) : null;
+  if (lightingLayer) {
+    ctx.drawImage(lightingLayer, 0, 0, viewW, viewH);
+  } else if (typeof ctx.createRadialGradient === 'function') {
     let cached = lightingGradCache.get(ctx);
     if (!cached || cached.viewW !== viewW || cached.viewH !== viewH) {
-      const sunR = Math.max(viewW, viewH) * 0.55;
+      const sunR = Math.max(viewW, viewH) * 0.62;
       const sunGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, sunR);
-      sunGrad.addColorStop(0, 'rgba(255, 240, 188, 0.11)');
-      sunGrad.addColorStop(0.55, 'rgba(255, 240, 188, 0.035)');
+      sunGrad.addColorStop(0, 'rgba(255, 242, 196, 0.12)');
+      sunGrad.addColorStop(0.5, 'rgba(255, 240, 188, 0.035)');
       sunGrad.addColorStop(1, 'rgba(255, 240, 188, 0)');
 
       const cx = viewW * 0.5;
       const cy = viewH * 0.5;
       const outerR = Math.hypot(cx, cy);
-      const vigGrad = ctx.createRadialGradient(cx, cy, outerR * 0.62, cx, cy, outerR);
-      vigGrad.addColorStop(0, 'rgba(20, 56, 88, 0)');
-      vigGrad.addColorStop(1, 'rgba(20, 56, 88, 0.075)');
+      const vigGrad = ctx.createRadialGradient(cx, cy, outerR * 0.68, cx, cy, outerR);
+      vigGrad.addColorStop(0, 'rgba(20, 52, 82, 0)');
+      vigGrad.addColorStop(1, 'rgba(20, 52, 82, 0.065)');
 
       cached = { viewW, viewH, sunGrad, vigGrad };
       lightingGradCache.set(ctx, cached);

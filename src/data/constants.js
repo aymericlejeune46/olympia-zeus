@@ -36,6 +36,9 @@ export const STOREHOUSE_RESOURCES = [
   RESOURCE.MARBLE,
 ];
 
+// 3 quais dédiés de 8 unités (Laine, Huile, Marbre) + 1 quai partagé de 8 unités = 32 au total
+export const STOREHOUSE_BAY_RESERVE = 8;
+
 export const RESOURCE_LABELS = {
   [RESOURCE.WHEAT]: 'Blé',
   [RESOURCE.WOOL]: 'Laine',

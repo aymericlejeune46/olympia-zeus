@@ -47,6 +47,8 @@ function bootstrap() {
     if (hud) hud.setSimulation(sim);
     if (minimap) {
       minimap.cachedVersion = -1;
+      minimap.cachedSimRef = null;
+      minimap._lastRenderKey = '';
       lastMinimapVersion = sim.mapVersion;
       minimap.render(sim, cam);
     }

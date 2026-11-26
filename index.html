@@ -10,20 +10,34 @@
   <div id="game-root">
     <canvas id="game-canvas" aria-label="Carte isométrique d’Olympia"></canvas>
 
-    <!-- Barre supérieure -->
+    <!-- Barre de commandement supérieure -->
     <header id="top-bar" class="marble-panel">
       <div class="brand-block">
-        <span class="brand-emblem" aria-hidden="true">🏛</span>
+        <span class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3L22 8.5H2L12 3Z" fill="#e5c171"/>
+            <rect x="4" y="10" width="2.4" height="9" rx="0.6" fill="#f4ede0"/>
+            <rect x="10.8" y="10" width="2.4" height="9" rx="0.6" fill="#f4ede0"/>
+            <rect x="17.6" y="10" width="2.4" height="9" rx="0.6" fill="#f4ede0"/>
+            <rect x="2.5" y="19.5" width="19" height="2" rx="0.8" fill="#d8b263"/>
+          </svg>
+        </span>
         <div class="brand-titles">
           <h1>OLYMPIA</h1>
-          <span class="brand-sub">Le Maître de l’Olympe</span>
+          <span class="brand-sub">Maître de l’Olympe</span>
         </div>
       </div>
 
       <div class="resource-strip">
         <div class="stat-pill" id="hud-drachmae-box" title="Trésorerie en Drachmes et tendance mensuelle">
-          <span class="stat-icon">🪙</span>
-          <div>
+          <span class="stat-icon icon-gold" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <circle cx="10" cy="10" r="8" fill="#e5be62" fill-opacity="0.22" stroke="#e5be62" stroke-width="1.5"/>
+              <circle cx="10" cy="10" r="5" stroke="#f0d388" stroke-width="1" stroke-dasharray="2 1.5"/>
+              <path d="M10 6.8V13.2M8.3 8.5C8.3 7.8 9 7.4 10 7.4C11 7.4 11.7 7.8 11.7 8.5C11.7 9.6 8.3 9.7 8.3 11.1C8.3 11.9 9 12.4 10 12.4C11 12.4 11.7 11.9 11.7 11.2" stroke="#f4d98d" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="stat-copy">
             <span class="stat-label">Trésorerie</span>
             <div class="stat-val-row">
               <strong id="hud-drachmae" class="stat-val">2 500 Dr</strong>
@@ -31,29 +45,73 @@
             </div>
           </div>
         </div>
+
         <div class="stat-pill" title="Population actuelle / capacité">
-          <span class="stat-icon">👥</span>
-          <div>
-            <span class="stat-label">Population</span>
+          <span class="stat-icon icon-aegean" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <circle cx="7.5" cy="7" r="2.7" stroke="#6ec1f0" stroke-width="1.5"/>
+              <path d="M3 15.5C3.3 12.9 5.2 11.5 7.5 11.5C9.8 11.5 11.7 12.9 12 15.5" stroke="#6ec1f0" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="13.8" cy="7.8" r="2.1" stroke="#a6d8f5" stroke-width="1.35"/>
+              <path d="M12.5 11.9C14.4 12 16.4 13.1 17 15.5" stroke="#a6d8f5" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="stat-copy">
+            <span class="stat-label">Citoyens</span>
             <strong id="hud-population" class="stat-val">0 / 0</strong>
           </div>
         </div>
+
         <div class="stat-pill" id="hud-workforce-box" title="Ouvriers employés / requis (bâtiments reliés)">
-          <span class="stat-icon">⚒</span>
-          <div>
-            <span class="stat-label">Main-d’œuvre</span>
+          <span class="stat-icon icon-warm" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <path d="M5 15L13 7" stroke="#e4b777" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M10.5 4.5L15.5 9.5L13.6 11.4L8.6 6.4L10.5 4.5Z" fill="#e4b777" fill-opacity="0.28" stroke="#e4b777" stroke-width="1.3" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <div class="stat-copy">
+            <span class="stat-label">Ouvriers</span>
             <strong id="hud-workforce" class="stat-val">0 / 0</strong>
           </div>
         </div>
-        <div class="stat-pill stocks-pill" title="Stocks : Blé (Greniers), Laine, Huile et Marbre (Entrepôts)">
-          <div class="stock-chip"><span>🌾</span><strong id="hud-wheat">0</strong></div>
-          <div class="stock-chip"><span>🐑</span><strong id="hud-wool">0</strong></div>
-          <div class="stock-chip"><span>🫒</span><strong id="hud-oil">0</strong></div>
-          <div class="stock-chip"><span>🏛</span><strong id="hud-marble">0</strong></div>
+
+        <div class="stat-pill stocks-pill" title="Stocks : Blé (Greniers), Laine, Huile d’olive et Marbre (Entrepôts)">
+          <div class="stock-chip" title="Blé en Greniers">
+            <svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 14V3" stroke="#e6ba52" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M8 5.5L5.2 3.8M8 5.5L10.8 3.8M8 8.3L4.8 6.6M8 8.3L11.2 6.6M8 11.1L5.2 9.5M8 11.1L10.8 9.5" stroke="#f0cd70" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <strong id="hud-wheat">0</strong>
+          </div>
+          <div class="stock-chip" title="Laine en Entrepôts">
+            <svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M5 11.8H11.4C12.8 11.8 13.8 10.8 13.8 9.5C13.8 8.3 12.9 7.3 11.7 7.2C11.4 5.4 9.8 4.1 7.9 4.1C6.1 4.1 4.6 5.3 4.3 7C3.1 7.3 2.2 8.3 2.2 9.5C2.2 10.8 3.4 11.8 5 11.8Z" fill="#f3ede1" fill-opacity="0.22" stroke="#f0e7d8" stroke-width="1.25"/>
+            </svg>
+            <strong id="hud-wool">0</strong>
+          </div>
+          <div class="stock-chip" title="Huile d’olive en Entrepôts">
+            <svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.4C8 2.4 4.2 6.8 4.2 9.7C4.2 11.9 5.9 13.6 8 13.6C10.1 13.6 11.8 11.9 11.8 9.7C11.8 6.8 8 2.4 8 2.4Z" fill="#7cb34b" fill-opacity="0.3" stroke="#9ad165" stroke-width="1.3"/>
+            </svg>
+            <strong id="hud-oil">0</strong>
+          </div>
+          <div class="stock-chip" title="Marbre pentélique en Entrepôts">
+            <svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <polygon points="8,2.2 13.5,5.3 8,8.4 2.5,5.3" fill="#f5f0e6" fill-opacity="0.32" stroke="#e4dac8" stroke-width="1.15" stroke-linejoin="round"/>
+              <polygon points="2.5,5.3 8,8.4 8,13.8 2.5,10.7" fill="#d3c9b7" fill-opacity="0.25" stroke="#cfc4b0" stroke-width="1.15" stroke-linejoin="round"/>
+              <polygon points="13.5,5.3 8,8.4 8,13.8 13.5,10.7" fill="#a89e8c" fill-opacity="0.28" stroke="#cfc4b0" stroke-width="1.15" stroke-linejoin="round"/>
+            </svg>
+            <strong id="hud-marble">0</strong>
+          </div>
         </div>
+
         <div class="stat-pill date-pill" title="Calendrier attique">
-          <span class="stat-icon">☀</span>
-          <div>
+          <span class="stat-icon icon-gold" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <circle cx="10" cy="10" r="3.6" fill="#ecc978" fill-opacity="0.3" stroke="#ecc978" stroke-width="1.4"/>
+              <path d="M10 2.5V4.4M10 15.6V17.5M2.5 10H4.4M15.6 10H17.5M4.7 4.7L6 6M14 14L15.3 15.3M15.3 4.7L14 6M6 14L4.7 15.3" stroke="#ecc978" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="stat-copy">
             <span class="stat-label">Calendrier</span>
             <strong id="hud-date" class="stat-val">Hécatombéon 1200 av. J.-C.</strong>
           </div>
@@ -61,82 +119,134 @@
       </div>
 
       <div class="speed-controls">
-        <button type="button" class="ctrl-btn accent-btn" id="btn-open-trade" title="Carte de la Grèce & Commerce (T)">⛵ Commerce</button>
-        <button type="button" class="ctrl-btn accent-btn" id="btn-open-objectives" title="Objectifs de l’épisode (O)">🏆 0/4</button>
-        <button type="button" class="ctrl-btn" data-speed="pause" title="Pause (P)">⏸</button>
-        <button type="button" class="ctrl-btn active" data-speed="1" title="Vitesse normale (1)">1×</button>
-        <button type="button" class="ctrl-btn" data-speed="2" title="Vitesse rapide (2)">2×</button>
-        <button type="button" class="ctrl-btn" data-speed="3" title="Vitesse très rapide (3)">3×</button>
-        <button type="button" class="ctrl-btn recenter-btn" id="btn-center-camera" title="Recentrer sur la cité (C)">⌖</button>
-        <button type="button" class="ctrl-btn" id="btn-save-game" title="Sauvegarder la cité">💾</button>
-        <button type="button" class="ctrl-btn" id="btn-load-game" title="Charger la sauvegarde">📂</button>
-        <button type="button" class="ctrl-btn" id="btn-new-game" title="Fonder une nouvelle cité">🔄</button>
-        <button type="button" class="ctrl-btn" id="btn-toggle-mute" title="Couper le son (M)">🔊</button>
-        <button type="button" class="ctrl-btn download-btn" id="btn-download-html" title="Télécharger le jeu autonome (.html) pour l'ouvrir en plein écran dans votre navigateur">⬇ .html</button>
+        <button type="button" class="ctrl-btn accent-btn" id="btn-open-trade" title="Carte de la Grèce & Commerce (T)">
+          <svg class="btn-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3.5V13M10 4.2L15.5 11.5H10V4.2Z" fill="#e5be62" fill-opacity="0.3" stroke="#ecc97c" stroke-width="1.35" stroke-linejoin="round"/>
+            <path d="M3.5 14C5 16 15 16 16.5 14H3.5Z" stroke="#ecc97c" stroke-width="1.35" stroke-linejoin="round"/>
+          </svg>
+          <span>Commerce</span>
+        </button>
+
+        <button type="button" class="ctrl-btn accent-btn" id="btn-open-objectives" title="Objectifs de l’épisode (O)">
+          <svg class="btn-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M6.5 4.2H13.5V8.6C13.5 10.6 11.9 12.2 10 12.2C8.1 12.2 6.5 10.6 6.5 8.6V4.2Z" fill="#e5be62" fill-opacity="0.25" stroke="#ecc97c" stroke-width="1.35"/>
+            <path d="M6.5 5.6H4.2C4.2 8 5.2 9.4 6.7 9.6M13.5 5.6H15.8C15.8 8 14.8 9.4 13.3 9.6" stroke="#ecc97c" stroke-width="1.25" stroke-linecap="round"/>
+            <path d="M10 12.2V15.5M7.2 15.8H12.8" stroke="#ecc97c" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span id="hud-objectives-count">0/4</span>
+        </button>
+
+        <div class="ctrl-group speed-group" role="group" aria-label="Vitesse de simulation">
+          <button type="button" class="ctrl-btn icon-only-btn" data-speed="pause" title="Pause (P)" aria-label="Pause">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <rect x="4.5" y="3.5" width="3.2" height="11" rx="0.9" fill="currentColor"/>
+              <rect x="10.3" y="3.5" width="3.2" height="11" rx="0.9" fill="currentColor"/>
+            </svg>
+          </button>
+          <button type="button" class="ctrl-btn active" data-speed="1" title="Vitesse normale (1)">1×</button>
+          <button type="button" class="ctrl-btn" data-speed="2" title="Vitesse rapide (2)">2×</button>
+          <button type="button" class="ctrl-btn" data-speed="3" title="Vitesse très rapide (3)">3×</button>
+        </div>
+
+        <div class="ctrl-group util-group" role="group" aria-label="Actions système">
+          <button type="button" class="ctrl-btn icon-only-btn recenter-btn" id="btn-center-camera" title="Recentrer sur la cité (C)" aria-label="Recentrer">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="4.5" stroke="currentColor" stroke-width="1.5"/>
+              <circle cx="9" cy="9" r="1.4" fill="currentColor"/>
+              <path d="M9 2V4.2M9 13.8V16M2 9H4.2M13.8 9H16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button type="button" class="ctrl-btn icon-only-btn" id="btn-save-game" title="Sauvegarder la cité" aria-label="Sauvegarder">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M4 3H12.5L15 5.5V14C15 14.6 14.6 15 14 15H4C3.4 15 3 14.6 3 14V4C3 3.4 3.4 3 4 3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <rect x="6" y="3" width="5.5" height="4" stroke="currentColor" stroke-width="1.2"/>
+              <rect x="5.5" y="10" width="7" height="5" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+          </button>
+          <button type="button" class="ctrl-btn icon-only-btn" id="btn-load-game" title="Charger la sauvegarde" aria-label="Charger">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M2.8 5.2C2.8 4.5 3.3 4 4 4H7.2L8.6 5.6H14C14.7 5.6 15.2 6.1 15.2 6.8V13.2C15.2 13.9 14.7 14.4 14 14.4H4C3.3 14.4 2.8 13.9 2.8 13.2V5.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M2.8 8.2H15.2" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+          </button>
+          <button type="button" class="ctrl-btn icon-only-btn" id="btn-new-game" title="Fonder une nouvelle cité" aria-label="Nouvelle cité">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M14.5 9A5.5 5.5 0 1 1 12.8 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M13 2.5V5.6H9.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="ctrl-btn icon-only-btn" id="btn-toggle-mute" title="Couper le son (M)" aria-label="Son">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M3.2 7H6.2L10 3.8V14.2L6.2 11H3.2V7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M12.5 6.5C13.6 7.5 13.6 10.5 12.5 11.5M14.4 4.8C16.3 6.8 16.3 11.2 14.4 13.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" class="ctrl-btn download-btn" id="btn-download-html" title="Télécharger le jeu autonome (.html) pour l’ouvrir en plein écran dans votre navigateur">
+          <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M9 3V11.2M9 11.2L5.8 8M9 11.2L12.2 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.5 13.5V14.5H14.5V13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>.html</span>
+        </button>
       </div>
     </header>
 
-    <!-- C2 : Barre de Filtres Visuels / Overlays en haut-centre sous la barre supérieure (zéro chevauchement 1280px) -->
+    <!-- Barre de Filtres Visuels / Overlays (centrée sous la barre supérieure) -->
     <nav id="overlay-bar" class="marble-panel" aria-label="Filtres visuels de la cité"></nav>
 
-    <!-- Journal du Conseiller (haut gauche) -->
+    <!-- Journal du Conseiller (haut gauche, compact et repliable) -->
     <aside id="advisor-panel" class="marble-panel">
       <div class="panel-header">
-        <span>📜 Conseiller d’Olympia</span>
-        <button type="button" class="icon-btn" id="advisor-toggle" title="Réduire / Ouvrir">▾</button>
+        <span class="header-title">
+          <svg class="hdr-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M4.5 3.5H13.5C14.3 3.5 15 4.2 15 5V13C15 13.8 14.3 14.5 13.5 14.5H4.5C3.7 14.5 3 13.8 3 13V5C3 4.2 3.7 3.5 4.5 3.5Z" stroke="#e5c171" stroke-width="1.35"/>
+            <path d="M6 6.8H12M6 9.3H12M6 11.8H9.5" stroke="#e5c171" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+          <span>Conseiller d’Olympia</span>
+        </span>
+        <button type="button" class="icon-btn" id="advisor-toggle" title="Réduire / Ouvrir" aria-label="Réduire ou ouvrir le conseiller">
+          <svg class="chev-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.5 6.2L8 9.8L11.5 6.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
       </div>
       <div id="advisor-content">
         <div id="advisor-guide" class="guide-box">
           <div class="guide-head">
             <strong>La Naissance d’Olympia</strong>
-            <button type="button" class="icon-btn" id="advisor-guide-close" title="Masquer le guide">✕</button>
+            <button type="button" class="icon-btn icon-btn-sm" id="advisor-guide-close" title="Masquer le guide" aria-label="Masquer le guide">
+              <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </button>
           </div>
           <ol>
             <li>Prolongez la <strong>Route (R)</strong>, bâtissez <strong>Maisons</strong>, <strong>Fontaine</strong>, <strong>Ferme de blé</strong>, <strong>Grenier</strong> et <strong>Agora</strong>.</li>
-            <li>Extrayez <strong>Marbre</strong>, <strong>Laine</strong> et <strong>Huile</strong> vers un <strong>Entrepôt</strong>, puis ouvrez le <strong>Commerce (T)</strong>.</li>
-            <li>Érigez un <strong>Sanctuaire de Zeus</strong> ou <strong>d’Athéna</strong> et accomplissez les <strong>4 Objectifs (O)</strong> !</li>
+            <li>Extrayez <strong>Marbre</strong>, <strong>Laine</strong> et <strong>Huile</strong> (<strong>Oliveraie</strong> + <strong>Pressoir</strong>) vers un <strong>Entrepôt</strong>, puis ouvrez le <strong>Commerce (T)</strong>.</li>
+            <li>Érigez un <strong>Sanctuaire de Zeus</strong> ou <strong>d’Athéna</strong> et accomplissez les <strong>4 Objectifs (O)</strong>.</li>
           </ol>
         </div>
         <ul id="advisor-notifications" class="notif-list"></ul>
       </div>
     </aside>
 
-    <!-- Minimap Isométrique Interactive (bas droite, à gauche du panneau Construction) -->
-    <aside id="minimap-panel" class="marble-panel">
-      <div class="minimap-head">Carte d’Olympia</div>
-      <canvas id="minimap-canvas" width="210" height="210" aria-label="Minimap interactive"></canvas>
-      <div id="zoom-controls" class="zoom-controls" aria-label="Contrôles de zoom">
-        <button type="button" class="zoom-btn" id="btn-zoom-out" title="Dézoomer (-)">−</button>
-        <button type="button" class="zoom-btn zoom-pct" id="btn-zoom-reset" title="Réinitialiser le zoom (100 %)">90%</button>
-        <button type="button" class="zoom-btn" id="btn-zoom-in" title="Zoomer (+)">+</button>
-      </div>
-    </aside>
-
-    <!-- Panneau de construction (droite) -->
-    <aside id="build-panel" class="marble-panel">
-      <div class="panel-header">
-        <span>🏛 Bâtir la Cité</span>
-      </div>
-      <div class="permanent-tools">
-        <button type="button" class="tool-btn active" id="btn-tool-select" title="Inspecter bâtiments & citoyens (Échap)">
-          <span>🔍</span> Sélectionner <kbd>Esc</kbd>
-        </button>
-        <button type="button" class="tool-btn tool-danger" id="btn-tool-demolish" title="Démolir par clic ou glisser (X)">
-          <span>⛏</span> Démolir <kbd>X</kbd>
-        </button>
-      </div>
-      <div id="build-category-tabs" class="cat-tabs"></div>
-      <div id="build-list" class="build-list"></div>
-      <div class="controls-hint">
-        ZQSD/WASD · Clic droit glissé · F1–F6 filtres · T commerce · M son
-      </div>
-    </aside>
-
-    <!-- Panneau Inspecteur (bas gauche, pied fixe B3) -->
+    <!-- Panneau Inspecteur (haut droite contextuel — zéro chevauchement) -->
     <section id="inspector-panel" class="marble-panel hidden" aria-live="polite">
       <div class="panel-header">
-        <span>🔍 Inspecteur</span>
-        <button type="button" class="icon-btn" id="inspector-close" title="Fermer">✕</button>
+        <span class="header-title">
+          <svg class="hdr-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="4.8" stroke="#e5c171" stroke-width="1.45"/>
+            <path d="M11.8 11.8L15 15" stroke="#e5c171" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>Inspecteur</span>
+        </span>
+        <button type="button" class="icon-btn" id="inspector-close" title="Fermer" aria-label="Fermer l’inspecteur">
+          <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
       </div>
       <div id="inspector-body" class="inspector-body"></div>
       <div id="inspector-footer" class="inspector-footer hidden">
@@ -144,21 +254,100 @@
       </div>
     </section>
 
+    <!-- Dock de construction moderne (bas de l’écran — vue panoramique maximale) -->
+    <aside id="build-panel" class="marble-panel" aria-label="Bâtir la Cité">
+      <div id="build-tooltip" class="build-tooltip hidden" role="tooltip"></div>
+      <div id="shortcuts-popover" class="shortcuts-popover hidden" role="dialog" aria-label="Raccourcis clavier">
+        <div class="shortcuts-head">
+          <span>Raccourcis clavier</span>
+          <button type="button" class="icon-btn icon-btn-sm" id="shortcuts-close" title="Fermer" aria-label="Fermer les raccourcis">
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="shortcuts-grid">
+          <div class="sc-row"><span>Déplacer caméra</span><span class="sc-keys"><kbd>ZQSD</kbd><kbd>WASD</kbd></span></div>
+          <div class="sc-row"><span>Glisser / Zoom</span><span class="sc-keys"><kbd>Clic droit</kbd><kbd>Molette</kbd></span></div>
+          <div class="sc-row"><span>Route / Démolir</span><span class="sc-keys"><kbd>R</kbd><kbd>X</kbd></span></div>
+          <div class="sc-row"><span>Sélection / Fermer</span><span class="sc-keys"><kbd>Esc</kbd></span></div>
+          <div class="sc-row"><span>Filtres visuels</span><span class="sc-keys"><kbd>F1</kbd>–<kbd>F6</kbd></span></div>
+          <div class="sc-row"><span>Commerce / Objectifs</span><span class="sc-keys"><kbd>T</kbd><kbd>O</kbd></span></div>
+          <div class="sc-row"><span>Pause / Vitesse</span><span class="sc-keys"><kbd>P</kbd><kbd>1</kbd>–<kbd>3</kbd></span></div>
+          <div class="sc-row"><span>Recentrer / Son</span><span class="sc-keys"><kbd>C</kbd><kbd>M</kbd></span></div>
+        </div>
+      </div>
+      <div class="dock-topbar">
+        <div class="permanent-tools">
+          <button type="button" class="tool-btn active" id="btn-tool-select" title="Inspecter bâtiments & citoyens (Échap)">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M4 3L13.5 8.5L9.3 9.7L7.5 14L4 3Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            </svg>
+            <span>Sélection</span>
+            <kbd>Esc</kbd>
+          </button>
+          <button type="button" class="tool-btn tool-danger" id="btn-tool-demolish" title="Démolir par clic ou glisser (X)">
+            <svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M4.2 13.8L11.8 6.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+              <path d="M9.5 3.8C11.4 3.6 13.2 4.6 14.3 6.3L12.6 8C11.7 6.8 10.5 5.9 9 5.5L9.5 3.8Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+            </svg>
+            <span>Démolir</span>
+            <kbd>X</kbd>
+          </button>
+        </div>
+        <div class="dock-sep" aria-hidden="true"></div>
+        <div id="build-category-tabs" class="cat-tabs"></div>
+        <button type="button" class="help-pill-btn" id="btn-shortcuts-help" title="Raccourcis clavier" aria-label="Afficher les raccourcis clavier" aria-expanded="false">?</button>
+      </div>
+      <div id="build-list-wrap" class="build-list-wrap">
+        <div id="build-list" class="build-list"></div>
+      </div>
+    </aside>
+
+    <!-- Minimap Isométrique Interactive (ancrée dans le coin bas droite) -->
+    <aside id="minimap-panel" class="marble-panel">
+      <div class="minimap-head">
+        <svg class="mini-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" stroke="#d8b263" stroke-width="1.2"/>
+          <polygon points="8,3.4 9.5,8 8,12.6 6.5,8" fill="#e5c171"/>
+        </svg>
+        <span>Carte d’Olympia</span>
+      </div>
+      <div class="minimap-frame">
+        <canvas id="minimap-canvas" width="210" height="210" aria-label="Minimap interactive"></canvas>
+      </div>
+      <div id="zoom-controls" class="zoom-controls" aria-label="Contrôles de zoom">
+        <button type="button" class="zoom-btn" id="btn-zoom-out" title="Dézoomer (-)">−</button>
+        <button type="button" class="zoom-btn zoom-pct" id="btn-zoom-reset" title="Réinitialiser le zoom (100 %)">90%</button>
+        <button type="button" class="zoom-btn" id="btn-zoom-in" title="Zoomer (+)">+</button>
+      </div>
+    </aside>
+
     <!-- Modal Commerce & Carte de la Grèce -->
     <div id="trade-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Commerce Hellénique">
       <div class="modal-card marble-panel modal-wide">
         <div class="panel-header">
-          <span>⛵ Carte de la Grèce & Négoce Hellénique</span>
-          <button type="button" class="icon-btn" id="trade-modal-close" title="Fermer (Échap)">✕</button>
+          <span class="header-title">
+            <svg class="hdr-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3.5V13M10 4.2L15.5 11.5H10V4.2Z" fill="#e5be62" fill-opacity="0.3" stroke="#ecc97c" stroke-width="1.35" stroke-linejoin="round"/>
+              <path d="M3.5 14C5 16 15 16 16.5 14H3.5Z" stroke="#ecc97c" stroke-width="1.35" stroke-linejoin="round"/>
+            </svg>
+            <span>Carte de la Grèce &amp; Négoce Hellénique</span>
+          </span>
+          <button type="button" class="icon-btn" id="trade-modal-close" title="Fermer (Échap)" aria-label="Fermer">
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
         <div class="modal-body trade-layout">
           <div class="trade-map-col">
             <svg id="greece-map-svg" viewBox="0 0 340 210" aria-label="Carte des cités grecques partenaires"></svg>
             <div class="trade-cities-legend">
-              <div><strong>Sparte</strong> : achète Laine (14 Dr), vend Marbre (18 Dr)</div>
-              <div><strong>Athènes</strong> : achète Huile (18 Dr), vend Blé (8 Dr)</div>
-              <div><strong>Corinthe</strong> : achète Marbre (24 Dr), vend Laine (16 Dr)</div>
-              <div><strong>Delphes</strong> : achète Huile (20 Dr) & Marbre (26 Dr)</div>
+              <div class="city-legend-row"><strong>Sparte</strong><span>Achète Laine <em>14 Dr</em> · Vend Marbre <em>30 Dr</em></span></div>
+              <div class="city-legend-row"><strong>Athènes</strong><span>Achète Huile <em>18 Dr</em> · Vend Blé <em>8 Dr</em></span></div>
+              <div class="city-legend-row"><strong>Corinthe</strong><span>Achète Marbre <em>24 Dr</em> · Vend Laine <em>16 Dr</em></span></div>
+              <div class="city-legend-row"><strong>Delphes</strong><span>Achète Huile <em>20 Dr</em> &amp; Marbre <em>26 Dr</em> · Vend Huile <em>22 Dr</em></span></div>
             </div>
           </div>
           <div class="trade-orders-col">
@@ -173,8 +362,19 @@
     <div id="objectives-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Objectifs de l’épisode">
       <div class="modal-card marble-panel">
         <div class="panel-header">
-          <span>🏆 La Naissance d’Olympia — Objectifs</span>
-          <button type="button" class="icon-btn" id="objectives-modal-close" title="Fermer (Échap)">✕</button>
+          <span class="header-title">
+            <svg class="hdr-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M6.5 4.2H13.5V8.6C13.5 10.6 11.9 12.2 10 12.2C8.1 12.2 6.5 10.6 6.5 8.6V4.2Z" fill="#e5be62" fill-opacity="0.28" stroke="#ecc97c" stroke-width="1.35"/>
+              <path d="M6.5 5.6H4.2C4.2 8 5.2 9.4 6.7 9.6M13.5 5.6H15.8C15.8 8 14.8 9.4 13.3 9.6" stroke="#ecc97c" stroke-width="1.25" stroke-linecap="round"/>
+              <path d="M10 12.2V15.5M7.2 15.8H12.8" stroke="#ecc97c" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>La Naissance d’Olympia — Objectifs</span>
+          </span>
+          <button type="button" class="icon-btn" id="objectives-modal-close" title="Fermer (Échap)" aria-label="Fermer">
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
         <div id="objectives-body" class="modal-body objectives-list"></div>
       </div>
@@ -183,7 +383,15 @@
     <!-- Bannière de Victoire -->
     <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Victoire d’Olympia">
       <div class="modal-card marble-panel victory-card">
-        <div class="victory-crown">⚡ 🏆 🦉</div>
+        <div class="victory-crown" aria-hidden="true">
+          <svg viewBox="0 0 88 48" fill="none">
+            <path d="M18 36C12 28 12 18 18 10M24 34C19 27 19 19 24 12" stroke="#d8b263" stroke-width="2" stroke-linecap="round"/>
+            <path d="M70 36C76 28 76 18 70 10M64 34C69 27 69 19 64 12" stroke="#d8b263" stroke-width="2" stroke-linecap="round"/>
+            <path d="M35 12H53V22C53 27 49 31 44 31C39 31 35 27 35 22V12Z" fill="#e5be62" fill-opacity="0.28" stroke="#f0d388" stroke-width="2"/>
+            <path d="M44 31V39M36 40H52" stroke="#f0d388" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M46 15L41.5 21.5H45L42.5 27L47.5 20H44L46 15Z" fill="#f7e39c"/>
+          </svg>
+        </div>
         <h2>Gloire à Olympia !</h2>
         <p class="victory-lead">
           Votre cité rayonne sur toute la Grèce antique. Les dieux de l’Olympe bénissent vos rues et les marchands affluent jusqu’à vos portes !
@@ -200,17 +408,28 @@
     <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ouvrir dans votre navigateur">
       <div class="modal-card marble-panel export-card">
         <div class="panel-header">
-          <span>🌐 Ouvrir Olympia dans votre navigateur</span>
-          <button type="button" class="icon-btn" id="export-modal-close" title="Fermer (Échap)">✕</button>
+          <span class="header-title">
+            <svg class="hdr-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="6.2" stroke="#e5c171" stroke-width="1.35"/>
+              <ellipse cx="9" cy="9" rx="3" ry="6.2" stroke="#e5c171" stroke-width="1.15"/>
+              <path d="M3 9H15" stroke="#e5c171" stroke-width="1.15"/>
+            </svg>
+            <span>Ouvrir Olympia dans votre navigateur</span>
+          </span>
+          <button type="button" class="icon-btn" id="export-modal-close" title="Fermer (Échap)" aria-label="Fermer">
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
         <div class="modal-body export-body">
           <p class="export-note">
             Si le téléchargement direct est bloqué par l’aperçu intégré, copiez le code ci-dessous, collez-le dans un fichier nommé <strong>olympia-zeus.html</strong> (Bloc-notes / TextEdit), puis double-cliquez dessus !
           </p>
           <div class="export-actions">
-            <button type="button" class="ctrl-btn active" id="btn-export-copy">📋 Copier tout le HTML (1 clic)</button>
+            <button type="button" class="ctrl-btn active" id="btn-export-copy">Copier tout le HTML (1 clic)</button>
             <button type="button" class="ctrl-btn" id="btn-export-select">Tout sélectionner (Ctrl+C)</button>
-            <button type="button" class="ctrl-btn" id="btn-export-retry">⬇ Retenter téléchargement</button>
+            <button type="button" class="ctrl-btn" id="btn-export-retry">Retenter téléchargement</button>
           </div>
           <div id="export-status" class="export-status"></div>
           <textarea id="export-textarea" class="export-textarea" readonly spellcheck="false" aria-label="Code HTML autonome du jeu"></textarea>

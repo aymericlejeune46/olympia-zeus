@@ -23,51 +23,157 @@ export function hasRoadblock(sim, gx, gy) {
   return sim.roadblocks[gy * sim.width + gx] === 1;
 }
 
-export function getAdjacentRoadTiles(sim, gx, gy, w = 1, h = 1) {
-  const seen = new Set();
-  const result = [];
-  const tryAdd = (rx, ry) => {
-    if (!isRoadTile(sim, rx, ry)) return;
-    const k = tileKey(rx, ry);
-    if (seen.has(k)) return;
-    seen.add(k);
-    result.push({ gx: rx, gy: ry });
-  };
+export function hasAdjacentRoad(sim, gx, gy, w = 1, h = 1) {
+  const sw = sim.width;
+  const sh = sim.height;
+  const roads = sim.roads;
 
-  for (let x = gx; x < gx + w; x++) {
-    tryAdd(x, gy - 1);
-    tryAdd(x, gy + h);
+  const yTop = gy - 1;
+  const yBot = gy + h;
+  const xEnd = Math.min(sw, gx + w);
+  const xStart = Math.max(0, gx);
+
+  if (yTop >= 0 && yTop < sh) {
+    const rowOff = yTop * sw;
+    for (let x = xStart; x < xEnd; x++) {
+      if (roads[rowOff + x] === 1) return true;
+    }
   }
-  for (let y = gy; y < gy + h; y++) {
-    tryAdd(gx - 1, y);
-    tryAdd(gx + w, y);
+  if (yBot >= 0 && yBot < sh) {
+    const rowOff = yBot * sw;
+    for (let x = xStart; x < xEnd; x++) {
+      if (roads[rowOff + x] === 1) return true;
+    }
+  }
+
+  const xLeft = gx - 1;
+  const xRight = gx + w;
+  const yStart = Math.max(0, gy);
+  const yEnd = Math.min(sh, gy + h);
+
+  if (xLeft >= 0 && xLeft < sw) {
+    for (let y = yStart; y < yEnd; y++) {
+      if (roads[y * sw + xLeft] === 1) return true;
+    }
+  }
+  if (xRight >= 0 && xRight < sw) {
+    for (let y = yStart; y < yEnd; y++) {
+      if (roads[y * sw + xRight] === 1) return true;
+    }
+  }
+  return false;
+}
+
+export function hasRoadWithinDistance(sim, gx, gy, w, h, maxDist = 2) {
+  const sw = sim.width;
+  const sh = sim.height;
+  const roads = sim.roads;
+  const minX = Math.max(0, gx - maxDist);
+  const maxX = Math.min(sw - 1, gx + w - 1 + maxDist);
+  const minY = Math.max(0, gy - maxDist);
+  const maxY = Math.min(sh - 1, gy + h - 1 + maxDist);
+  const xMaxIn = gx + w - 1;
+  const yMaxIn = gy + h - 1;
+
+  for (let y = minY; y <= maxY; y++) {
+    const rowOff = y * sw;
+    const inY = y >= gy && y <= yMaxIn;
+    for (let x = minX; x <= maxX; x++) {
+      if (roads[rowOff + x] !== 1) continue;
+      if (inY && x >= gx && x <= xMaxIn) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getAdjacentRoadTiles(sim, gx, gy, w = 1, h = 1) {
+  const result = [];
+  const sw = sim.width;
+  const sh = sim.height;
+  const roads = sim.roads;
+
+  // Les 4 arêtes du périmètre d'un rectangle [gx..gx+w-1] × [gy..gy+h-1] sont strictement disjointes
+  const yTop = gy - 1;
+  const yBot = gy + h;
+  const xStart = Math.max(0, gx);
+  const xEnd = Math.min(sw, gx + w);
+  for (let x = xStart; x < xEnd; x++) {
+    if (yTop >= 0 && yTop < sh && roads[yTop * sw + x] === 1) {
+      result.push({ gx: x, gy: yTop });
+    }
+    if (yBot >= 0 && yBot < sh && roads[yBot * sw + x] === 1) {
+      result.push({ gx: x, gy: yBot });
+    }
+  }
+
+  const xLeft = gx - 1;
+  const xRight = gx + w;
+  const yStart = Math.max(0, gy);
+  const yEnd = Math.min(sh, gy + h);
+  for (let y = yStart; y < yEnd; y++) {
+    const rowOff = y * sw;
+    if (xLeft >= 0 && xLeft < sw && roads[rowOff + xLeft] === 1) {
+      result.push({ gx: xLeft, gy: y });
+    }
+    if (xRight >= 0 && xRight < sw && roads[rowOff + xRight] === 1) {
+      result.push({ gx: xRight, gy: y });
+    }
   }
   return result;
 }
 
 export function getRoadTilesWithinDistance(sim, gx, gy, w, h, maxDist = 2) {
   const result = [];
+  const sw = sim.width;
+  const roads = sim.roads;
   const minX = Math.max(0, gx - maxDist);
-  const maxX = Math.min(sim.width - 1, gx + w - 1 + maxDist);
+  const maxX = Math.min(sw - 1, gx + w - 1 + maxDist);
   const minY = Math.max(0, gy - maxDist);
   const maxY = Math.min(sim.height - 1, gy + h - 1 + maxDist);
+  const xMaxIn = gx + w - 1;
+  const yMaxIn = gy + h - 1;
 
   for (let y = minY; y <= maxY; y++) {
+    const rowOff = y * sw;
+    const inY = y >= gy && y <= yMaxIn;
     for (let x = minX; x <= maxX; x++) {
-      if (!isRoadTile(sim, x, y)) continue;
-      const dx = x < gx ? gx - x : x > gx + w - 1 ? x - (gx + w - 1) : 0;
-      const dy = y < gy ? gy - y : y > gy + h - 1 ? y - (gy + h - 1) : 0;
-      const dist = Math.max(dx, dy); // Chebyshev <= maxDist
-      if (dist > 0 && dist <= maxDist) {
-        result.push({ gx: x, gy: y });
-      }
+      if (roads[rowOff + x] !== 1) continue;
+      if (inY && x >= gx && x <= xMaxIn) continue;
+      result.push({ gx: x, gy: y });
     }
   }
   return result;
 }
 
+// Tampons typés réutilisés entre appels BFS (évite 2 × Int32Array(6400) + fill(-1) + Set à chaque requête)
+let _bfsCap = 0;
+let _bfsStamp = 0;
+let _bfsVisited = null;
+let _bfsTarget = null;
+let _bfsParent = null;
+let _bfsQueue = null;
+
+function ensureBfsBuffers(total) {
+  if (_bfsCap < total) {
+    _bfsCap = total;
+    _bfsVisited = new Int32Array(total);
+    _bfsTarget = new Int32Array(total);
+    _bfsParent = new Int32Array(total);
+    _bfsQueue = new Int32Array(total);
+    _bfsStamp = 0;
+  }
+  _bfsStamp++;
+  if (_bfsStamp >= 0x7fffffff) {
+    _bfsVisited.fill(0);
+    _bfsTarget.fill(0);
+    _bfsStamp = 1;
+  }
+  return _bfsStamp;
+}
+
 export function findRoadPath(sim, start, targetOrTargets, options = {}) {
-  const { ignoreRoadblocks = true, maxVisited = 2500 } = options;
+  const { ignoreRoadblocks = true, maxVisited = 4000 } = options;
   if (!start || !isRoadTile(sim, start.gx, start.gy)) return null;
 
   const w = sim.width;
@@ -76,30 +182,48 @@ export function findRoadPath(sim, start, targetOrTargets, options = {}) {
   const roads = sim.roads;
   const roadblocks = sim.roadblocks;
 
-  const targetIndices = new Set();
+  const stamp = ensureBfsBuffers(total);
+  const visitedStamp = _bfsVisited;
+  const targetStamp = _bfsTarget;
+  const parent = _bfsParent;
+  const queue = _bfsQueue;
+
+  let targetCount = 0;
   if (Array.isArray(targetOrTargets)) {
-    for (const t of targetOrTargets) {
-      if (t && isRoadTile(sim, t.gx, t.gy)) {
-        targetIndices.add(t.gy * w + t.gx);
+    for (let i = 0; i < targetOrTargets.length; i++) {
+      const t = targetOrTargets[i];
+      if (t && t.gx >= 0 && t.gy >= 0 && t.gx < w && t.gy < h) {
+        const idx = t.gy * w + t.gx;
+        if (roads[idx] === 1) {
+          targetStamp[idx] = stamp;
+          targetCount++;
+        }
       }
     }
-  } else if (targetOrTargets && isRoadTile(sim, targetOrTargets.gx, targetOrTargets.gy)) {
-    targetIndices.add(targetOrTargets.gy * w + targetOrTargets.gx);
+  } else if (
+    targetOrTargets &&
+    targetOrTargets.gx >= 0 &&
+    targetOrTargets.gy >= 0 &&
+    targetOrTargets.gx < w &&
+    targetOrTargets.gy < h
+  ) {
+    const idx = targetOrTargets.gy * w + targetOrTargets.gx;
+    if (roads[idx] === 1) {
+      targetStamp[idx] = stamp;
+      targetCount = 1;
+    }
   }
 
-  if (targetIndices.size === 0) return null;
+  if (targetCount === 0) return null;
 
   const startIdx = start.gy * w + start.gx;
-  if (targetIndices.has(startIdx)) {
+  if (targetStamp[startIdx] === stamp) {
     return [{ gx: start.gx, gy: start.gy }];
   }
 
-  // -1 = non visité, -2 = départ, >= 0 = index parent
-  const parent = new Int32Array(total);
-  parent.fill(-1);
+  visitedStamp[startIdx] = stamp;
   parent[startIdx] = -2;
 
-  const queue = new Int32Array(Math.min(total, maxVisited + 64));
   let head = 0;
   let tail = 0;
   queue[tail++] = startIdx;
@@ -112,19 +236,31 @@ export function findRoadPath(sim, start, targetOrTargets, options = {}) {
     const cx = curIdx % w;
     const cy = (curIdx - cx) / w;
 
+    // 4 voisins cardinaux déroulés (N, E, S, W) sans allocation d'objet
     for (let d = 0; d < 4; d++) {
-      const dir = CARDINAL_DIRS[d];
-      const nx = cx + dir.dx;
-      const ny = cy + dir.dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-      const nIdx = ny * w + nx;
+      let nIdx;
+      if (d === 0) {
+        if (cy === 0) continue;
+        nIdx = curIdx - w;
+      } else if (d === 1) {
+        if (cx + 1 >= w) continue;
+        nIdx = curIdx + 1;
+      } else if (d === 2) {
+        if (cy + 1 >= h) continue;
+        nIdx = curIdx + w;
+      } else {
+        if (cx === 0) continue;
+        nIdx = curIdx - 1;
+      }
+
       if (roads[nIdx] !== 1) continue;
       if (!ignoreRoadblocks && roadblocks[nIdx] === 1) continue;
-      if (parent[nIdx] !== -1) continue;
+      if (visitedStamp[nIdx] === stamp) continue;
 
+      visitedStamp[nIdx] = stamp;
       parent[nIdx] = curIdx;
 
-      if (targetIndices.has(nIdx)) {
+      if (targetStamp[nIdx] === stamp) {
         const path = [];
         let idx = nIdx;
         while (idx >= 0) {
@@ -137,7 +273,7 @@ export function findRoadPath(sim, start, targetOrTargets, options = {}) {
         return path;
       }
 
-      if (tail < queue.length) {
+      if (tail < total) {
         queue[tail++] = nIdx;
       }
     }

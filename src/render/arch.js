@@ -21,91 +21,155 @@ export function fillCenteredRect(ctx, cx, y, w, h) {
 
 export function drawMiniCypress(ctx, sx, sy, scale, z) {
   const s = scale * z;
-  ctx.fillStyle = 'rgba(30, 38, 24, 0.22)';
+  ctx.fillStyle = PALETTE.shadowSoft;
   ctx.beginPath();
-  ctx.ellipse(sx + 3.2 * s, sy + 0.9 * s, 3.6 * s, 1.5 * s, 0.18, 0, Math.PI * 2);
+  ctx.ellipse(sx + 4.0 * s, sy + 1.0 * s, 4.4 * s, 1.7 * s, 0.18, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = PALETTE.trunk;
-  ctx.fillRect(sx - 0.8 * s, sy - 3.2 * s, 1.6 * s, 3.4 * s);
+  ctx.fillRect(sx - 0.85 * s, sy - 3.4 * s, 1.7 * s, 3.6 * s);
 
-  ctx.fillStyle = PALETTE.cypressDark;
-  ctx.beginPath();
-  ctx.moveTo(sx, sy - 18.5 * s);
-  ctx.quadraticCurveTo(sx + 3.8 * s, sy - 10 * s, sx + 2.5 * s, sy - 3 * s);
-  ctx.quadraticCurveTo(sx, sy - 1.8 * s, sx - 2.5 * s, sy - 3 * s);
-  ctx.quadraticCurveTo(sx - 3.8 * s, sy - 10 * s, sx, sy - 18.5 * s);
-  ctx.fill();
-
+  // Silhouette sculptée par touffes étagées (zéro triangle plat)
+  const tiers = [
+    [0.2, -5.2, 3.0, 2.4],
+    [-0.1, -8.8, 2.8, 2.4],
+    [0.15, -12.2, 2.2, 2.2],
+    [0.0, -15.4, 1.5, 2.0],
+    [-0.1, -18.0, 0.9, 1.6],
+  ];
+  ctx.fillStyle = PALETTE.cypressDeep;
+  for (const [dx, dy, rx, ry] of tiers) {
+    ctx.beginPath();
+    ctx.ellipse(sx + (dx + 0.45) * s, sy + dy * s, rx * s, ry * s, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.cypressMid;
+  for (const [dx, dy, rx, ry] of tiers) {
+    ctx.beginPath();
+    ctx.ellipse(sx + (dx - 0.3) * s, sy + (dy - 0.3) * s, rx * 0.78 * s, ry * 0.8 * s, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (z >= 0.5) {
     ctx.fillStyle = PALETTE.cypressLight;
-    ctx.beginPath();
-    ctx.moveTo(sx - 0.3 * s, sy - 17.2 * s);
-    ctx.quadraticCurveTo(sx - 3.0 * s, sy - 10 * s, sx - 1.6 * s, sy - 4 * s);
-    ctx.quadraticCurveTo(sx - 0.2 * s, sy - 8.5 * s, sx - 0.3 * s, sy - 17.2 * s);
-    ctx.fill();
+    for (const [dx, dy, rx, ry] of tiers) {
+      ctx.beginPath();
+      ctx.ellipse(sx + (dx - rx * 0.36) * s, sy + (dy - 0.5) * s, rx * 0.44 * s, ry * 0.58 * s, -0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
 export function drawMiniOlive(ctx, sx, sy, scale, z) {
   const s = scale * z;
-  ctx.fillStyle = 'rgba(30, 38, 24, 0.2)';
-  ctx.beginPath();
-  ctx.ellipse(sx + 3.2 * s, sy + 1.1 * s, 5.2 * s, 2.2 * s, 0.1, 0, Math.PI * 2);
-  ctx.fill();
+  const fillEll = (col, x, y, rx, ry, rot) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  };
 
-  ctx.strokeStyle = PALETTE.trunk;
-  ctx.lineWidth = Math.max(1.0, 1.8 * s);
+  // Ombre portée tachetée douce
+  fillEll(PALETTE.shadowSoft, sx + 4.8 * s, sy + 1.5 * s, 8.2 * s, 3.2 * s, 0.14);
+  fillEll(PALETTE.shadow, sx + 3.2 * s, sy + 1.1 * s, 5.2 * s, 2.1 * s, 0.12);
+
+  // Tronc gris-brun noueux bifurqué + écorce éclairée NW
+  ctx.strokeStyle = PALETTE.trunkOliveDark;
+  ctx.lineWidth = Math.max(1.1, 2.5 * s);
   ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(sx - 1.2 * s, sy - 3.5 * s, sx + 0.3 * s, sy - 6.2 * s);
+  ctx.moveTo(sx - 0.8 * s, sy + 0.5 * s);
+  ctx.quadraticCurveTo(sx - 1.9 * s, sy - 3.4 * s, sx + 0.5 * s, sy - 7.0 * s);
   ctx.stroke();
 
-  ctx.fillStyle = PALETTE.oliveDark;
+  ctx.strokeStyle = PALETTE.trunkOliveLight;
+  ctx.lineWidth = Math.max(0.65, 1.0 * s);
   ctx.beginPath();
-  ctx.arc(sx + 2.0 * s, sy - 7.4 * s, 3.4 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.oliveMid;
+  ctx.moveTo(sx - 1.1 * s, sy - 0.2 * s);
+  ctx.quadraticCurveTo(sx - 2.0 * s, sy - 3.4 * s, sx - 0.1 * s, sy - 6.6 * s);
+  ctx.stroke();
+
+  // Fourches visibles soutenant la ramure argentée
+  ctx.strokeStyle = PALETTE.trunkOliveDark;
+  ctx.lineWidth = Math.max(0.8, 1.3 * s);
   ctx.beginPath();
-  ctx.arc(sx - 1.6 * s, sy - 8.2 * s, 3.6 * s, 0, Math.PI * 2);
-  ctx.arc(sx + 0.6 * s, sy - 9.8 * s, 3.1 * s, 0, Math.PI * 2);
-  ctx.fill();
-  if (z >= 0.5) {
-    ctx.fillStyle = PALETTE.oliveLight;
-    ctx.beginPath();
-    ctx.arc(sx - 1.8 * s, sy - 9.8 * s, 2.2 * s, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.moveTo(sx, sy - 5.4 * s);
+  ctx.lineTo(sx - 4.0 * s, sy - 8.4 * s);
+  ctx.moveTo(sx + 0.2 * s, sy - 5.6 * s);
+  ctx.lineTo(sx + 4.0 * s, sy - 8.2 * s);
+  ctx.stroke();
+
+  // Grappes aériennes asymétriques sauge-argenté (style olivier millénaire)
+  fillEll(PALETTE.oliveDeep, sx + 3.8 * s, sy - 7.8 * s, 3.2 * s, 2.2 * s, 0.2);
+  fillEll(PALETTE.oliveDeep, sx - 0.4 * s, sy - 7.5 * s, 3.1 * s, 2.1 * s, -0.1);
+  fillEll(PALETTE.oliveDeep, sx - 4.2 * s, sy - 8.2 * s, 2.6 * s, 1.9 * s, -0.22);
+
+  fillEll(PALETTE.oliveDark, sx - 4.4 * s, sy - 9.4 * s, 2.9 * s, 2.1 * s, -0.25);
+  fillEll(PALETTE.oliveDark, sx + 3.0 * s, sy - 9.8 * s, 3.0 * s, 2.2 * s, 0.16);
+  fillEll(PALETTE.oliveDark, sx - 0.8 * s, sy - 9.2 * s, 3.3 * s, 2.3 * s, -0.08);
+
+  fillEll(PALETTE.oliveMid, sx - 2.6 * s, sy - 10.8 * s, 3.0 * s, 2.1 * s, -0.16);
+  fillEll(PALETTE.oliveMid, sx + 1.6 * s, sy - 11.4 * s, 2.8 * s, 2.0 * s, 0.12);
+  fillEll(PALETTE.oliveMid, sx - 5.2 * s, sy - 10.2 * s, 2.1 * s, 1.5 * s, -0.3);
+  fillEll(PALETTE.oliveMid, sx + 4.4 * s, sy - 10.5 * s, 2.0 * s, 1.5 * s, 0.24);
+
+  if (z >= 0.48) {
+    fillEll(PALETTE.oliveLight, sx - 3.4 * s, sy - 11.6 * s, 2.2 * s, 1.5 * s, -0.22);
+    fillEll(PALETTE.oliveLight, sx - 0.4 * s, sy - 12.6 * s, 2.3 * s, 1.6 * s, -0.06);
+    fillEll(PALETTE.oliveLight, sx + 2.2 * s, sy - 12.2 * s, 1.7 * s, 1.2 * s, 0.12);
+    fillEll(PALETTE.oliveHighlight, sx - 3.2 * s, sy - 12.4 * s, 1.3 * s, 0.85 * s, -0.2);
+    fillEll(PALETTE.oliveHighlight, sx - 0.6 * s, sy - 13.4 * s, 1.2 * s, 0.8 * s, -0.08);
+    fillEll(PALETTE.oliveGlint, sx - 1.6 * s, sy - 13.2 * s, 0.85 * s, 0.55 * s, -0.15);
   }
 }
 
 /**
- * Ombre portée directionnelle douce vers l'Est / Sud-Est proportionnelle à la hauteur.
+ * Ombre portée directionnelle généreuse vers le Sud-Est (soleil NO) + occlusion de contact au sol.
  */
-export function drawCastShadow(ctx, gx, gy, w, h, height, cam, opacity = 0.24) {
+export function drawCastShadow(ctx, gx, gy, w, h, height, cam, opacity = 0.28) {
   const z = cam.zoom;
   const d = getFootprintDiamond(gx, gy, w, h, cam);
-  const dx = Math.max(2, height * 0.42) * z;
-  const dy = Math.max(1, height * 0.18) * z;
+  const dx = Math.max(4.0, height * 0.66) * z;
+  const dy = Math.max(1.8, height * 0.29) * z;
 
-  ctx.fillStyle = `rgba(30, 38, 24, ${opacity})`;
+  // Pénombre douce étendue vers l'Est / Sud-Est
+  ctx.fillStyle = `rgba(22, 36, 48, ${(opacity * 0.44).toFixed(3)})`;
   ctx.beginPath();
-  ctx.moveTo(d.top.sx + dx * 0.55, d.top.sy + dy * 0.4);
-  ctx.lineTo(d.right.sx + dx, d.right.sy + dy);
-  ctx.lineTo(d.bottom.sx + dx * 0.85, d.bottom.sy + dy * 1.05);
-  ctx.lineTo(d.left.sx + dx * 0.25, d.left.sy + dy * 0.45);
+  ctx.moveTo(d.top.sx + dx * 0.58, d.top.sy + dy * 0.44);
+  ctx.lineTo(d.right.sx + dx * 1.15, d.right.sy + dy * 1.12);
+  ctx.lineTo(d.bottom.sx + dx * 0.96, d.bottom.sy + dy * 1.18);
+  ctx.lineTo(d.left.sx + dx * 0.26, d.left.sy + dy * 0.52);
   ctx.closePath();
   ctx.fill();
+
+  // Noyau directionnel net proportionnel à la hauteur
+  ctx.fillStyle = `rgba(22, 36, 48, ${opacity})`;
+  ctx.beginPath();
+  ctx.moveTo(d.top.sx + dx * 0.48, d.top.sy + dy * 0.34);
+  ctx.lineTo(d.right.sx + dx * 0.98, d.right.sy + dy * 0.98);
+  ctx.lineTo(d.bottom.sx + dx * 0.82, d.bottom.sy + dy * 1.04);
+  ctx.lineTo(d.left.sx + dx * 0.2, d.left.sy + dy * 0.42);
+  ctx.closePath();
+  ctx.fill();
+
+  // Occlusion ambiante de contact collée au pied des murs avant
+  const ao = Math.min(0.38, opacity * 1.05);
+  ctx.strokeStyle = `rgba(18, 30, 42, ${ao.toFixed(2)})`;
+  ctx.lineWidth = Math.max(1.4, 2.6 * z);
+  ctx.beginPath();
+  ctx.moveTo(d.left.sx, d.left.sy + 0.8 * z);
+  ctx.lineTo(d.bottom.sx, d.bottom.sy + 1.0 * z);
+  ctx.lineTo(d.right.sx, d.right.sy + 0.8 * z);
+  ctx.stroke();
 }
 
 /**
- * Socle / stylobate biseauté en pierre de taille, marbre ou terre battue.
+ * Socle / stylobate biseauté en pierre de taille, marbre ou terre battue avec joint d'occlusion au sol.
  */
 export function drawPlinth(ctx, gx, gy, w, h, height, cam, style = 'stone') {
   const styles = {
-    stone: { top: '#e4dcc9', left: '#cfc4ad', right: '#a69c88', stroke: 'rgba(84, 74, 58, 0.34)' },
-    marble: { top: '#faf6ee', left: '#ebe4d6', right: '#c7c0b2', stroke: 'rgba(130, 122, 108, 0.32)' },
+    stone: { top: '#e4dbc6', left: '#cfc3aa', right: '#9b9280', stroke: 'rgba(84, 74, 58, 0.34)' },
+    marble: { top: '#f3eee2', left: '#e5ddd0', right: '#adb5c0', stroke: 'rgba(104, 114, 128, 0.36)' },
     terracotta: { top: '#d9a482', left: '#c48662', right: '#9b6344', stroke: 'rgba(90, 48, 30, 0.32)' },
-    earth: { top: '#cdb98e', left: '#b59f74', right: '#947e56', stroke: 'rgba(84, 68, 42, 0.28)' },
+    earth: { top: '#c9b488', left: '#b29b70', right: '#8f7952', stroke: 'rgba(84, 68, 42, 0.28)' },
   };
   const pal = styles[style] || styles.stone;
   const box = drawIsoBox(ctx, gx, gy, w, h, 0, height, cam, {
@@ -115,6 +179,15 @@ export function drawPlinth(ctx, gx, gy, w, h, height, cam, style = 'stone') {
     strokeColor: pal.stroke,
     stoneCourses: style === 'stone' || style === 'marble',
   });
+
+  // Joint d'occlusion ambiante net de 1.5px sous le socle (ancre fermement l'édifice)
+  ctx.strokeStyle = 'rgba(18, 30, 44, 0.34)';
+  ctx.lineWidth = Math.max(1.35, 2.2 * cam.zoom);
+  ctx.beginPath();
+  ctx.moveTo(box.base.left.sx, box.base.left.sy + 0.8 * cam.zoom);
+  ctx.lineTo(box.base.bottom.sx, box.base.bottom.sy + 1.0 * cam.zoom);
+  ctx.lineTo(box.base.right.sx, box.base.right.sy + 0.8 * cam.zoom);
+  ctx.stroke();
 
   // Chanfrein clair ensoleillé sur l'arête supérieure gauche
   if (cam.zoom >= 0.5) {
@@ -270,6 +343,16 @@ export function drawIsoBox(ctx, gx, gy, w, h, baseZ, height, cam, opts = {}) {
     }
   }
 
+  // Arête verticale lumineuse entre face ensoleillée SW et face ombrée SE
+  if (z >= 0.58 && height >= 6) {
+    ctx.strokeStyle = 'rgba(255, 252, 242, 0.42)';
+    ctx.lineWidth = Math.max(0.6, 0.95 * z);
+    ctx.beginPath();
+    ctx.moveTo(tBottom.sx, tBottom.sy + 0.8 * z);
+    ctx.lineTo(bBottom.sx, bBottom.sy - 0.5 * z);
+    ctx.stroke();
+  }
+
   // Dessus du volume
   ctx.fillStyle = topColor;
   diamondPath(ctx, tTop, tRight, tBottom, tLeft);
@@ -278,12 +361,12 @@ export function drawIsoBox(ctx, gx, gy, w, h, baseZ, height, cam, opts = {}) {
 
   // Corniche saillante en haut des murs
   if (cornice) {
-    ctx.strokeStyle = 'rgba(54, 42, 28, 0.25)';
-    ctx.lineWidth = Math.max(1.2, 2.2 * z);
+    ctx.strokeStyle = 'rgba(34, 38, 48, 0.28)';
+    ctx.lineWidth = Math.max(1.2, 2.3 * z);
     ctx.beginPath();
-    ctx.moveTo(tLeft.sx, tLeft.sy + 1.4 * z);
-    ctx.lineTo(tBottom.sx, tBottom.sy + 1.4 * z);
-    ctx.lineTo(tRight.sx, tRight.sy + 1.4 * z);
+    ctx.moveTo(tLeft.sx, tLeft.sy + 1.5 * z);
+    ctx.lineTo(tBottom.sx, tBottom.sy + 1.5 * z);
+    ctx.lineTo(tRight.sx, tRight.sy + 1.5 * z);
     ctx.stroke();
 
     ctx.strokeStyle = corniceColor;
@@ -309,11 +392,11 @@ export function drawTerracottaRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = 
   const {
     overhang = 0.08,
     goldTrim = false,
-    colorLight = '#df7a4f',
-    colorBase = '#c8603c',
-    colorDark = '#9c4226',
-    lineColor = '#84341c',
-    ridgeColor = goldTrim ? PALETTE.goldLight : '#efd0b0',
+    colorLight = '#e88652',
+    colorBase = '#ca623a',
+    colorDark = '#923a1e',
+    lineColor = '#7d2f17',
+    ridgeColor = goldTrim ? PALETTE.goldLight : '#f2d4b4',
     acroteria = goldTrim,
   } = opts;
 
@@ -390,7 +473,7 @@ export function drawTerracottaRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = 
   ctx.closePath();
   ctx.fill();
 
-  // Stries de tuiles canal (LOD z >= 0.50)
+  // Stries de tuiles canal & rangs horizontaux de tuiles (LOD z >= 0.50)
   if (z >= 0.5) {
     ctx.strokeStyle = lineColor;
     ctx.lineWidth = Math.max(0.55, 0.8 * z);
@@ -418,6 +501,21 @@ export function drawTerracottaRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = 
       ctx.lineTo(tx, ty);
       ctx.stroke();
     }
+    // Reflet horizontal de recouvrement de tuiles en zoom proche
+    if (z >= 0.78) {
+      ctx.strokeStyle = 'rgba(255, 222, 188, 0.28)';
+      ctx.lineWidth = Math.max(0.45, 0.7 * z);
+      for (const f of [0.35, 0.68]) {
+        const lx = eLeft.sx + (r1.sx - eLeft.sx) * f;
+        const ly = eLeft.sy + (r1.sy - eLeft.sy) * f;
+        const rx = eBottom.sx + (r2.sx - eBottom.sx) * f;
+        const ry = eBottom.sy + (r2.sy - eBottom.sy) * f;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+      }
+    }
   }
 
   // Faîtage lumineux
@@ -440,11 +538,16 @@ export function drawTerracottaRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = 
 
   if (acroteria && z >= 0.5) {
     ctx.fillStyle = PALETTE.goldLight;
-    ctx.beginPath();
-    ctx.arc(r1.sx, r1.sy - 1.5 * z, 2.2 * z, 0, Math.PI * 2);
-    ctx.arc(r2.sx, r2.sy - 1.5 * z, 2.2 * z, 0, Math.PI * 2);
-    ctx.arc(eBottom.sx, eBottom.sy - 1.2 * z, 1.6 * z, 0, Math.PI * 2);
-    ctx.fill();
+    const pts = [
+      [r1.sx, r1.sy - 1.5 * z, 2.2 * z],
+      [r2.sx, r2.sy - 1.5 * z, 2.2 * z],
+      [eBottom.sx, eBottom.sy - 1.2 * z, 1.6 * z],
+    ];
+    for (const [ax, ay, ar] of pts) {
+      ctx.beginPath();
+      ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -455,10 +558,10 @@ export function drawGabledRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = {}) 
   const z = cam.zoom;
   const {
     overhang = 0.08,
-    colorLight = '#df7a4f',
-    colorBase = '#c8603c',
-    colorDark = '#9c4226',
-    lineColor = '#84341c',
+    colorLight = '#e88652',
+    colorBase = '#ca623a',
+    colorDark = '#923a1e',
+    lineColor = '#7d2f17',
     tympanumColor = '#1e5c8a',
     pedimentFrame = '#f7f2e6',
     goldTrim = false,
@@ -601,12 +704,17 @@ export function drawGabledRoof(ctx, gx, gy, w, h, baseZ, roofH, cam, opts = {}) 
 
   if (acroteria && z >= 0.5) {
     ctx.fillStyle = goldTrim ? PALETTE.goldLight : PALETTE.terracottaLight;
-    ctx.beginPath();
-    ctx.arc(frontMid.sx, frontMid.sy - 2.2 * z, 2.4 * z, 0, Math.PI * 2);
-    ctx.arc(backMid.sx, backMid.sy - 1.8 * z, 2.0 * z, 0, Math.PI * 2);
-    ctx.arc(eBottom.sx, eBottom.sy - 1.2 * z, 1.6 * z, 0, Math.PI * 2);
-    ctx.arc(eRight.sx, eRight.sy - 1.2 * z, 1.6 * z, 0, Math.PI * 2);
-    ctx.fill();
+    const pts = [
+      [frontMid.sx, frontMid.sy - 2.2 * z, 2.4 * z],
+      [backMid.sx, backMid.sy - 1.8 * z, 2.0 * z],
+      [eBottom.sx, eBottom.sy - 1.2 * z, 1.6 * z],
+      [eRight.sx, eRight.sy - 1.2 * z, 1.6 * z],
+    ];
+    for (const [ax, ay, ar] of pts) {
+      ctx.beginPath();
+      ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -764,38 +872,67 @@ export function drawCourtyard(ctx, gx, gy, w, h, baseZ, cam, style = 'stone') {
   const left = liftPt(d.left);
 
   const bgMap = {
-    stone: '#dfd4bc',
-    marble: '#f3ede0',
-    mosaic: '#e8e0cf',
-    sand: '#e6c88a',
-    earth: '#cbb486',
+    stone: '#e4dac4',
+    marble: '#eee7d6',
+    mosaic: '#e8dfcc',
+    sand: '#e5c686',
+    earth: '#c7b082',
   };
   ctx.fillStyle = bgMap[style] || bgMap.stone;
   diamondPath(ctx, top, right, bottom, left);
   ctx.fill();
 
-  ctx.strokeStyle = style === 'marble' ? 'rgba(164, 152, 130, 0.42)' : 'rgba(122, 108, 84, 0.32)';
+  // Travertin ensoleillé & variation chaude de dalles (zéro béton gris terne)
+  if ((style === 'stone' || style === 'marble') && z >= 0.48) {
+    const inner = getFootprintDiamond(gx + w * 0.14, gy + h * 0.14, w * 0.72, h * 0.72, cam);
+    ctx.fillStyle = style === 'marble' ? 'rgba(255, 251, 240, 0.44)' : 'rgba(244, 236, 216, 0.44)';
+    diamondPath(ctx, liftPt(inner.top), liftPt(inner.right), liftPt(inner.bottom), liftPt(inner.left));
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = style === 'marble' ? 'rgba(148, 138, 118, 0.42)' : 'rgba(116, 102, 78, 0.34)';
   ctx.lineWidth = Math.max(0.6, 0.9 * z);
+  diamondPath(ctx, top, right, bottom, left);
   ctx.stroke();
 
   if (style === 'mosaic') {
     const inner = getFootprintDiamond(gx + w * 0.22, gy + h * 0.22, w * 0.56, h * 0.56, cam);
-    ctx.fillStyle = '#256c9c';
+    ctx.fillStyle = '#246b9a';
     diamondPath(ctx, liftPt(inner.top), liftPt(inner.right), liftPt(inner.bottom), liftPt(inner.left));
     ctx.fill();
     ctx.strokeStyle = PALETTE.goldBase;
     ctx.lineWidth = Math.max(0.8, 1.3 * z);
     ctx.stroke();
-  } else if ((style === 'stone' || style === 'marble') && z >= 0.6) {
-    // Subtiles lignes de dallage
-    ctx.strokeStyle = 'rgba(138, 126, 104, 0.24)';
-    ctx.lineWidth = Math.max(0.5, 0.7 * z);
+  } else if ((style === 'stone' || style === 'marble') && z >= 0.5) {
+    // Appareil de dalles travertin & joints croisés fins
+    const div = Math.max(2, Math.min(5, Math.round(Math.max(w, h) * 1.6)));
+    ctx.strokeStyle = style === 'marble' ? 'rgba(154, 144, 124, 0.30)' : 'rgba(122, 108, 84, 0.30)';
+    ctx.lineWidth = Math.max(0.5, 0.72 * z);
     ctx.beginPath();
-    ctx.moveTo((top.sx + left.sx) * 0.5, (top.sy + left.sy) * 0.5);
-    ctx.lineTo((right.sx + bottom.sx) * 0.5, (right.sy + bottom.sy) * 0.5);
-    ctx.moveTo((top.sx + right.sx) * 0.5, (top.sy + right.sy) * 0.5);
-    ctx.lineTo((left.sx + bottom.sx) * 0.5, (left.sy + bottom.sy) * 0.5);
+    for (let i = 1; i < div; i++) {
+      const f = i / div;
+      ctx.moveTo(top.sx + (left.sx - top.sx) * f, top.sy + (left.sy - top.sy) * f);
+      ctx.lineTo(right.sx + (bottom.sx - right.sx) * f, right.sy + (bottom.sy - right.sy) * f);
+      ctx.moveTo(top.sx + (right.sx - top.sx) * f, top.sy + (right.sy - top.sy) * f);
+      ctx.lineTo(left.sx + (bottom.sx - left.sx) * f, left.sy + (bottom.sy - left.sy) * f);
+    }
     ctx.stroke();
+
+    // Ombre intérieure portée par les murs NW/NE sur la cour dallée
+    const shF = 0.22;
+    const pL = { sx: left.sx + (right.sx - left.sx) * shF * 0.5, sy: left.sy + (right.sy - left.sy) * shF * 0.5 };
+    const pT = { sx: top.sx + (bottom.sx - top.sx) * shF, sy: top.sy + (bottom.sy - top.sy) * shF };
+    const pR = { sx: right.sx + (left.sx - right.sx) * shF * 0.5, sy: right.sy + (left.sy - right.sy) * shF * 0.5 };
+    ctx.fillStyle = 'rgba(26, 40, 56, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(left.sx, left.sy);
+    ctx.lineTo(top.sx, top.sy);
+    ctx.lineTo(right.sx, right.sy);
+    ctx.lineTo(pR.sx, pR.sy);
+    ctx.lineTo(pT.sx, pT.sy);
+    ctx.lineTo(pL.sx, pL.sy);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 

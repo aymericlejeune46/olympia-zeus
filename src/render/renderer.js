@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../data/buildings.js';
 import { TERRAIN } from '../data/constants.js';
 import { computeRoadMask, hasRoadblock, isInBounds, isRoadTile } from '../engine/pathfinding.js';
-import { entityPosToScreen, getFootprintDiamond, getVisibleTileBounds, gridToScreen } from './iso.js';
+import { entityPosToScreen, getFootprintDiamond, getVisibleTileBounds, gridToScreen, HALF_H, HALF_W } from './iso.js';
 import { PALETTE } from './palette.js';
 
 export { getVisibleTileBounds };
@@ -30,6 +30,33 @@ function strokeDiamond(ctx, d) {
   ctx.closePath();
 }
 
+// Tampons réutilisés pour le tri topologique isométrique (zéro allocation d'adjacence/Int32Array par frame)
+let _sortCap = 0;
+let _sortAdj = [];
+let _sortIndeg = null;
+let _sortReady = null;
+
+function ensureSortBuffers(n) {
+  if (_sortCap < n) {
+    const nextCap = Math.max(n, _sortCap * 2, 128);
+    while (_sortAdj.length < nextCap) _sortAdj.push([]);
+    _sortIndeg = new Int32Array(nextCap);
+    _sortReady = new Int32Array(nextCap);
+    _sortCap = nextCap;
+  }
+  for (let i = 0; i < n; i++) {
+    _sortAdj[i].length = 0;
+    _sortIndeg[i] = 0;
+  }
+}
+
+function compareIsoItems(a, b) {
+  const dc = a.centerSum - b.centerSum;
+  if (dc > 1e-4 || dc < -1e-4) return dc;
+  if (a.maxY !== b.maxY) return a.maxY - b.maxY;
+  return a.maxX - b.maxX;
+}
+
 /**
  * B7 : Tri topologique isométrique exact par boîtes englobantes (minX..maxX, minY..maxY).
  * Garantit qu'aucun bâtiment 1x1/2x2/3x3, prop ou promeneur ne s'écrase mutuellement.
@@ -39,35 +66,42 @@ export function sortIsometricItems(items) {
   if (n <= 1) return items;
 
   // Pré-tri déterministe par centerSum puis maxY, maxX
-  items.sort((a, b) => {
-    const dc = a.centerSum - b.centerSum;
-    if (Math.abs(dc) > 1e-4) return dc;
-    if (a.maxY !== b.maxY) return a.maxY - b.maxY;
-    return a.maxX - b.maxX;
-  });
+  items.sort(compareIsoItems);
 
-  // Graphe de précédence locale uniquement pour les paires proches sur l'axe iso X (gx - gy)
-  const adj = Array.from({ length: n }, () => []);
-  const indeg = new Int32Array(n);
+  ensureSortBuffers(n);
+  const adj = _sortAdj;
+  const indeg = _sortIndeg;
+  const ready = _sortReady;
   const eps = 1e-4;
 
+  // Graphe de précédence locale uniquement pour les paires proches sur l'axe iso X (gx - gy)
   for (let i = 0; i < n; i++) {
     const a = items[i];
+    const aCenter = a.centerSum;
+    const aSpanC = a.isoSpanCenter;
+    const aSpanH = a.isoSpanHalf;
+    const aMinX = a.minX;
+    const aMaxX = a.maxX;
+    const aMinY = a.minY;
+    const aMaxY = a.maxY;
+
     for (let j = i + 1; j < n; j++) {
       const b = items[j];
       // C3 : Élagage étendu à 10.5 pour supporter parfaitement les Sanctuaires 4×4
-      if (b.centerSum - a.centerSum > 10.5) break;
+      if (b.centerSum - aCenter > 10.5) break;
       // Élagage horizontal écran (diff = gx - gy)
-      if (Math.abs(a.isoSpanCenter - b.isoSpanCenter) > a.isoSpanHalf + b.isoSpanHalf + 0.5) {
+      const dSpan = aSpanC - b.isoSpanCenter;
+      const limit = aSpanH + b.isoSpanHalf + 0.5;
+      if (dSpan > limit || dSpan < -limit) {
         continue;
       }
 
       const aBehindB =
-        (a.maxX <= b.minX + eps || a.maxY <= b.minY + eps) &&
-        !(b.maxX <= a.minX + eps || b.maxY <= a.minY + eps);
+        (aMaxX <= b.minX + eps || aMaxY <= b.minY + eps) &&
+        !(b.maxX <= aMinX + eps || b.maxY <= aMinY + eps);
       const bBehindA =
-        (b.maxX <= a.minX + eps || b.maxY <= a.minY + eps) &&
-        !(a.maxX <= b.minX + eps || a.maxY <= b.minY + eps);
+        (b.maxX <= aMinX + eps || b.maxY <= aMinY + eps) &&
+        !(aMaxX <= b.minX + eps || aMaxY <= b.minY + eps);
 
       if (aBehindB && !bBehindA) {
         adj[i].push(j);
@@ -79,27 +113,30 @@ export function sortIsometricItems(items) {
     }
   }
 
-  const ready = [];
+  let head = 0;
+  let tail = 0;
   for (let i = 0; i < n; i++) {
-    if (indeg[i] === 0) ready.push(i);
+    if (indeg[i] === 0) ready[tail++] = i;
   }
 
-  const ordered = [];
-  let head = 0;
-  while (head < ready.length) {
+  const ordered = new Array(n);
+  let outLen = 0;
+  while (head < tail) {
     const u = ready[head++];
-    ordered.push(items[u]);
-    for (const v of adj[u]) {
-      indeg[v]--;
-      if (indeg[v] === 0) ready.push(v);
+    ordered[outLen++] = items[u];
+    const edges = adj[u];
+    for (let k = 0; k < edges.length; k++) {
+      const v = edges[k];
+      if (--indeg[v] === 0) ready[tail++] = v;
     }
   }
 
   // Fallback si cycle dégénéré (promeneurs se croisant au même pixel)
-  if (ordered.length < n) {
-    const placed = new Set(ordered);
-    for (const item of items) {
-      if (!placed.has(item)) ordered.push(item);
+  if (outLen < n) {
+    const placed = new Set();
+    for (let i = 0; i < outLen; i++) placed.add(ordered[i]);
+    for (let i = 0; i < n; i++) {
+      if (!placed.has(items[i])) ordered[outLen++] = items[i];
     }
   }
   return ordered;
@@ -108,12 +145,13 @@ export function sortIsometricItems(items) {
 export class GameRenderer {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.dpr = 1;
     this.width = 1;
     this.height = 1;
     this._bgGrad = null;
     this._bgGradH = -1;
+    this._renderItems = [];
     this.terrainCache = new TerrainChunkCache({
       createCanvas: options.createCanvas,
     });
@@ -138,11 +176,10 @@ export class GameRenderer {
   }
 
   render(sim, cam, uiState, animTime) {
-    if (typeof this.canvas.getBoundingClientRect === 'function') {
+    // Évite un reflow DOM synchrone à 60 FPS : resize() est déjà piloté par ResizeObserver + window.resize
+    if ((this.width <= 1 || this.height <= 1) && typeof this.canvas.getBoundingClientRect === 'function') {
       const rect = this.canvas.getBoundingClientRect();
-      const nextW = Math.max(1, Math.floor(rect.width));
-      const nextH = Math.max(1, Math.floor(rect.height));
-      if (nextW !== this.width || nextH !== this.height) {
+      if (rect.width > 1 && rect.height > 1) {
         this.resize();
       }
     }
@@ -167,7 +204,8 @@ export class GameRenderer {
     ctx.fillStyle = this._bgGrad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    const renderItems = [];
+    const renderItems = this._renderItems;
+    renderItems.length = 0;
     const useChunkCache =
       this.terrainCache &&
       this.terrainCache.isAvailable() &&
@@ -188,7 +226,7 @@ export class GameRenderer {
         for (let gx = gxLow; gx <= gxHigh; gx++) {
           const gy = sum - gx;
           const tile = sim.getTile(gx, gy);
-          drawTerrainTile(ctx, tile, cam, animTime);
+          drawTerrainTile(ctx, tile, cam, animTime, false, sim);
 
           if (isRoadTile(sim, gx, gy)) {
             const mask = computeRoadMask(sim, gx, gy);
@@ -220,19 +258,30 @@ export class GameRenderer {
     // Passe 1b : Trirèmes & voiliers grecs sur la Mer Égée
     drawAegeanShips(ctx, sim, cam, animTime);
 
-    const bMarginX = 160 * cam.zoom + 48;
-    const bMarginTop = 180 * cam.zoom + 48;
-    const bMarginBottom = 140 * cam.zoom + 48;
+    const zoom = cam.zoom || 1;
+    const camX = cam.x || 0;
+    const camY = cam.y || 0;
+    const halfViewW = this.width * 0.5;
+    const halfViewH = this.height * 0.5;
 
-    for (const b of sim.buildings) {
+    const bMarginX = 160 * zoom + 48;
+    const bMarginTop = 180 * zoom + 48;
+    const bMarginBottom = 140 * zoom + 48;
+    const buildings = sim.buildings;
+
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
       const cx = b.gx + b.w * 0.5;
       const cy = b.gy + b.h * 0.5;
-      const pos = gridToScreen(cx - 0.5, cy - 0.5, cam);
+      const gxP = cx - 0.5;
+      const gyP = cy - 0.5;
+      const sx = ((gxP - gyP) * HALF_W - camX) * zoom + halfViewW;
+      const sy = ((gxP + gyP) * HALF_H - camY) * zoom + halfViewH;
       if (
-        pos.sx < -bMarginX ||
-        pos.sx > this.width + bMarginX ||
-        pos.sy < -bMarginTop ||
-        pos.sy > this.height + bMarginBottom
+        sx < -bMarginX ||
+        sx > this.width + bMarginX ||
+        sy < -bMarginTop ||
+        sy > this.height + bMarginBottom
       ) {
         continue;
       }
@@ -249,14 +298,19 @@ export class GameRenderer {
       });
     }
 
-    const wMargin = 56 * cam.zoom + 24;
-    for (const w of sim.walkers) {
-      const pos = entityPosToScreen(w.wx, w.wy, cam);
+    const wMargin = 56 * zoom + 24;
+    const walkers = sim.walkers;
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      const gxP = w.wx - 0.5;
+      const gyP = w.wy - 0.5;
+      const sx = ((gxP - gyP) * HALF_W - camX) * zoom + halfViewW;
+      const sy = ((gxP + gyP) * HALF_H - camY) * zoom + halfViewH;
       if (
-        pos.sx < -wMargin ||
-        pos.sx > this.width + wMargin ||
-        pos.sy < -wMargin ||
-        pos.sy > this.height + wMargin
+        sx < -wMargin ||
+        sx > this.width + wMargin ||
+        sy < -wMargin ||
+        sy > this.height + wMargin
       ) {
         continue;
       }
@@ -292,18 +346,23 @@ export class GameRenderer {
         strokeDiamond(ctx, d);
         ctx.fill();
         ctx.strokeStyle = PALETTE.selectStroke;
-        ctx.lineWidth = Math.max(2, 2.8 * cam.zoom);
+        ctx.lineWidth = Math.max(2, 2.8 * zoom);
         ctx.stroke();
       }
     }
 
-    for (const item of sorted) {
+    for (let i = 0; i < sorted.length; i++) {
+      const item = sorted[i];
       if (item.kind === 'tree') {
         this.terrainCache.drawTreeSprite(ctx, item.tile, cam);
       } else if (item.kind === 'prop') {
-        drawTerrainProp(ctx, item.tile, cam);
+        drawTerrainProp(ctx, item.tile, cam, sim);
       } else if (item.kind === 'building') {
-        drawBuilding(ctx, item.building, cam, animTime, sim);
+        if (useChunkCache) {
+          this.terrainCache.drawBuildingSprite(ctx, item.building, cam, animTime, sim);
+        } else {
+          drawBuilding(ctx, item.building, cam, animTime, sim);
+        }
       } else if (item.kind === 'walker') {
         drawWalker(ctx, item.walker, cam, animTime, item.walker.id === selectedWalkerId);
       }

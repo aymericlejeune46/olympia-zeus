@@ -1,6 +1,5 @@
 import { BUILDINGS } from '../data/buildings.js';
 import { TERRAIN } from '../data/constants.js';
-import { isRoadTile } from '../engine/pathfinding.js';
 import { gridToWorld, HALF_H, HALF_W, screenToWorldIso } from './iso.js';
 
 export function gridToMinimap(gx, gy, sim, width, height) {
@@ -29,29 +28,35 @@ export function minimapToWorld(mx, my, sim, width, height) {
 }
 
 const TERRAIN_MINIMAP_COLORS = {
-  [TERRAIN.WATER]: '#145382',
-  [TERRAIN.COAST]: '#38a6c4',
+  [TERRAIN.WATER]: '#134e7c',
+  [TERRAIN.COAST]: '#46b8c9',
   [TERRAIN.SAND]: '#ebd59d',
-  [TERRAIN.GRASS]: '#a3be5d',
-  [TERRAIN.FERTILE]: '#5f8f32',
+  [TERRAIN.GRASS]: '#9eb35d',
+  [TERRAIN.FERTILE]: '#6c923c',
   [TERRAIN.ROCK]: '#bfb49e',
-  [TERRAIN.MARBLE]: '#f5f1e7',
-  [TERRAIN.TREES]: '#466f3c',
+  [TERRAIN.MARBLE]: '#f7f4ec',
+  [TERRAIN.TREES]: '#386035',
 };
 
-const WATER_DEPTH_MINI_COLORS = ['#145382', '#46b6c9', '#2a8fc2', '#1e72a8', '#145382'];
+const WATER_DEPTH_MINI_COLORS = ['#134e7c', '#4ec2cf', '#2b93c4', '#1d71a8', '#134e7c'];
 
 export class MinimapRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.width = canvas.width;
     this.height = canvas.height;
     this.cachedVersion = -1;
+    this.cachedSimRef = null;
     this.cacheCanvas = null;
     this.cacheCtx = null;
+    this.baseCanvas = null;
+    this.baseCtx = null;
+    this.baseSimRef = null;
+    this.baseTerrainVersion = -1;
+    this._lastRenderKey = '';
 
-    // C4 : Canvas tampon hors-écran pour mettre en cache les 1296 tuiles
+    // C4 : Canvas tampons hors-écran (terrain statique + couche composite routes/bâtiments)
     if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
       const off = document.createElement('canvas');
       off.width = this.width;
@@ -59,6 +64,13 @@ export class MinimapRenderer {
       if (off && typeof off.getContext === 'function') {
         this.cacheCanvas = off;
         this.cacheCtx = off.getContext('2d');
+      }
+      const baseOff = document.createElement('canvas');
+      baseOff.width = this.width;
+      baseOff.height = this.height;
+      if (baseOff && typeof baseOff.getContext === 'function') {
+        this.baseCanvas = baseOff;
+        this.baseCtx = baseOff.getContext('2d');
       }
     }
   }
@@ -77,49 +89,106 @@ export class MinimapRenderer {
     ctx.closePath();
   }
 
-  drawTerrainAndBuildings(ctx, sim) {
+  drawTerrainBase(ctx, sim) {
     const w = this.width;
     const h = this.height;
-
     ctx.fillStyle = '#12466e';
     ctx.fillRect(0, 0, w, h);
 
-    const span = sim.width + sim.height;
+    const sw = sim.width;
+    const sh = sim.height;
+    const span = sw + sh;
+    const cx = w * 0.5;
+    const padY = 8;
     const usableW = w - 12;
     const usableH = h - 16;
-    const dotW = Math.max(1.5, (usableW / span) * 1.55);
-    const dotH = Math.max(1.1, (usableH / span) * 1.55);
+    const scaleX = usableW / span;
+    const scaleY = usableH / span;
+    const dotW = Math.max(1.5, scaleX * 1.55);
+    const dotH = Math.max(1.1, scaleY * 1.55);
+    const halfDotW = dotW * 0.5;
+    const halfDotH = dotH * 0.5;
 
-    for (let gy = 0; gy < sim.height; gy++) {
-      for (let gx = 0; gx < sim.width; gx++) {
-        const tile = sim.getTile(gx, gy);
-        let color =
+    const tiles = sim.tiles;
+    let lastColor = '';
+
+    for (let gy = 0; gy < sh; gy++) {
+      const rowOff = gy * sw;
+      for (let gx = 0; gx < sw; gx++) {
+        const tile = tiles[rowOff + gx];
+        const color =
           tile.terrain === TERRAIN.WATER || tile.terrain === TERRAIN.COAST
             ? WATER_DEPTH_MINI_COLORS[tile.waterDepth || 4] || '#145382'
             : TERRAIN_MINIMAP_COLORS[tile.terrain] || '#a3be5d';
-
-        if (isRoadTile(sim, gx, gy)) {
-          color = '#e6dcc6';
-        } else {
-          const b = sim.getBuildingAt(gx, gy);
-          if (b) {
-            if (b.ruined) {
-              color = '#6e6459';
-            } else {
-              const def = BUILDINGS[b.type];
-              if (def.isSanctuary) color = '#f2ca52';
-              else if (def.isTradingPost) color = '#b4482c';
-              else if (def.category === 'housing') color = '#c85c38';
-              else if (def.category === 'food' || def.category === 'industry') color = '#d6a438';
-              else if (def.category === 'services') color = '#247bb5';
-              else color = '#5e52a8';
-            }
-          }
+        if (color !== lastColor) {
+          ctx.fillStyle = color;
+          lastColor = color;
         }
+        const mx = cx + (gx - gy) * scaleX - halfDotW;
+        const my = padY + (gx + gy) * scaleY - halfDotH;
+        ctx.fillRect(mx, my, dotW, dotH);
+      }
+    }
+  }
 
-        const p = gridToMinimap(gx, gy, sim, w, h);
+  drawDynamicOverlay(ctx, sim) {
+    const w = this.width;
+    const h = this.height;
+    const sw = sim.width;
+    const sh = sim.height;
+    const span = sw + sh;
+    const cx = w * 0.5;
+    const padY = 8;
+    const scaleX = (w - 12) / span;
+    const scaleY = (h - 16) / span;
+    const dotW = Math.max(1.5, scaleX * 1.55);
+    const dotH = Math.max(1.1, scaleY * 1.55);
+    const halfDotW = dotW * 0.5;
+    const halfDotH = dotH * 0.5;
+
+    // 1. Routes (parcours direct du Uint8Array avec 1 seul fillStyle)
+    const roads = sim.roads;
+    ctx.fillStyle = '#e6dcc6';
+    for (let gy = 0; gy < sh; gy++) {
+      const rowOff = gy * sw;
+      for (let gx = 0; gx < sw; gx++) {
+        if (roads[rowOff + gx] === 1) {
+          const mx = cx + (gx - gy) * scaleX - halfDotW;
+          const my = padY + (gx + gy) * scaleY - halfDotH;
+          ctx.fillRect(mx, my, dotW, dotH);
+        }
+      }
+    }
+
+    // 2. Bâtiments (uniquement la liste sim.buildings, pas les 6400 tuiles)
+    const buildings = sim.buildings;
+    let lastColor = '#e6dcc6';
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      let color;
+      if (b.ruined) {
+        color = '#6e6459';
+      } else {
+        const def = BUILDINGS[b.type];
+        if (def.isSanctuary) color = '#f2ca52';
+        else if (def.isTradingPost) color = '#b4482c';
+        else if (def.category === 'housing') color = '#c85c38';
+        else if (def.category === 'food' || def.category === 'industry') color = '#d6a438';
+        else if (def.category === 'services') color = '#247bb5';
+        else color = '#5e52a8';
+      }
+      if (color !== lastColor) {
         ctx.fillStyle = color;
-        ctx.fillRect(p.mx - dotW * 0.5, p.my - dotH * 0.5, dotW, dotH);
+        lastColor = color;
+      }
+      for (let dy = 0; dy < b.h; dy++) {
+        const gy = b.gy + dy;
+        for (let dx = 0; dx < b.w; dx++) {
+          const gx = b.gx + dx;
+          const mx = cx + (gx - gy) * scaleX - halfDotW;
+          const my = padY + (gx + gy) * scaleY - halfDotH;
+          ctx.fillRect(mx, my, dotW, dotH);
+        }
       }
     }
 
@@ -129,19 +198,47 @@ export class MinimapRenderer {
     ctx.stroke();
   }
 
+  drawTerrainAndBuildings(ctx, sim) {
+    if (this.baseCtx && typeof ctx.drawImage === 'function') {
+      const terrainVer = sim._terrainBaseVersion || 0;
+      if (this.baseSimRef !== sim || this.baseTerrainVersion !== terrainVer) {
+        this.drawTerrainBase(this.baseCtx, sim);
+        this.baseSimRef = sim;
+        this.baseTerrainVersion = terrainVer;
+      }
+      ctx.drawImage(this.baseCanvas, 0, 0);
+      this.drawDynamicOverlay(ctx, sim);
+    } else {
+      this.drawTerrainBase(ctx, sim);
+      this.drawDynamicOverlay(ctx, sim);
+    }
+  }
+
   render(sim, cam) {
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
 
+    // Évite les redessins inutiles quand ni la carte ni la caméra n'ont bougé
+    const renderKey = cam
+      ? `${sim.mapVersion}|${Math.round(cam.x || 0)}|${Math.round(cam.y || 0)}|${Math.round((cam.zoom || 1) * 100)}|${cam.viewW || 0}|${cam.viewH || 0}`
+      : `${sim.mapVersion}`;
+    if (this.cachedSimRef === sim && this._lastRenderKey === renderKey) {
+      return;
+    }
+    this._lastRenderKey = renderKey;
+
     if (this.cacheCtx && typeof ctx.drawImage === 'function') {
-      if (this.cachedVersion !== sim.mapVersion) {
+      if (this.cachedSimRef !== sim || this.cachedVersion !== sim.mapVersion) {
         this.drawTerrainAndBuildings(this.cacheCtx, sim);
         this.cachedVersion = sim.mapVersion;
+        this.cachedSimRef = sim;
       }
       ctx.drawImage(this.cacheCanvas, 0, 0);
     } else {
       this.drawTerrainAndBuildings(ctx, sim);
+      this.cachedSimRef = sim;
+      this.cachedVersion = sim.mapVersion;
     }
 
     // C4 : Cadre viewport clipsé proprement dans le losange de la carte

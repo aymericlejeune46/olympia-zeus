@@ -4,6 +4,45 @@ import { GREEK_CITIES, getBestTradeOffer, OLYMPIA_MAP_POS, TRADABLE_RESOURCES } 
 import { WALKERS } from '../data/walkers.js';
 import { countActiveDisciplines, getStorehouseTotal } from '../engine/simulation.js';
 
+// Favicon vectoriel Dorique injecté dynamiquement (évite le 404 /favicon.ico tout en restant 100 % autonome)
+const FAVICON_BASE64 =
+  'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzBmMTgyNiIvPjxwYXRoIGQ9Ik0xNiA1TDI3IDExSDVaIiBmaWxsPSIjZTVjMTcxIi8+PHJlY3QgeD0iNyIgeT0iMTIuNSIgd2lkdGg9IjMiIGhlaWdodD0iMTEiIHJ4PSIwLjgiIGZpbGw9IiNmNGVkZTAiLz48cmVjdCB4PSIxNC41IiB5PSIxMi41IiB3aWR0aD0iMyIgaGVpZ2h0PSIxMSIgcng9IjAuOCIgZmlsbD0iI2Y0ZWRlMCIvPjxyZWN0IHg9IjIyIiB5PSIxMi41IiB3aWR0aD0iMyIgaGVpZ2h0PSIxMSIgcng9IjAuOCIgZmlsbD0iI2Y0ZWRlMCIvPjxyZWN0IHg9IjUiIHk9IjI0LjUiIHdpZHRoPSIyMiIgaGVpZ2h0PSIyLjUiIHJ4PSIxIiBmaWxsPSIjZDhiMjYzIi8+PC9zdmc+';
+
+if (typeof document !== 'undefined' && document.head && !document.querySelector('link[rel~="icon"]')) {
+  const iconLink = document.createElement('link');
+  iconLink.rel = 'icon';
+  iconLink.type = 'image/svg+xml';
+  iconLink.href = `data:image/svg+xml;base64,${FAVICON_BASE64}`;
+  document.head.appendChild(iconLink);
+}
+
+const UI_SVG = {
+  muteOff: `<svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.2 7H6.2L10 3.8V14.2L6.2 11H3.2V7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12.5 6.5C13.6 7.5 13.6 10.5 12.5 11.5M14.4 4.8C16.3 6.8 16.3 11.2 14.4 13.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>`,
+  muteOn: `<svg class="btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.2 7H6.2L10 3.8V14.2L6.2 11H3.2V7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12.2 6.6L15.8 11.4M15.8 6.6L12.2 11.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  worker: `<svg viewBox="0 0 14 14" width="11" height="11" fill="none" aria-hidden="true"><circle cx="7" cy="4.4" r="2.2" stroke="currentColor" stroke-width="1.3"/><path d="M3.2 11.5C3.5 9.2 5 8 7 8C9 8 10.5 9.2 10.8 11.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  warning: `<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.6L16 14.8H2L9 2.6Z" stroke="#ff9f87" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 7V10.4M9 12.6V12.8" stroke="#ff9f87" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  objDone: `<svg class="obj-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="#52a668" fill-opacity="0.25" stroke="#7de098" stroke-width="1.4"/><path d="M5.8 9.2L8 11.4L12.4 6.8" stroke="#7de098" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  objTodo: `<svg class="obj-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3L15.2 6.8H2.8L9 3Z" fill="#e5c171"/><rect x="4.4" y="7.8" width="1.8" height="5.8" fill="#d8b263"/><rect x="8.1" y="7.8" width="1.8" height="5.8" fill="#d8b263"/><rect x="11.8" y="7.8" width="1.8" height="5.8" fill="#d8b263"/><rect x="3" y="14" width="12" height="1.6" rx="0.5" fill="#d8b263"/></svg>`,
+  bolt: `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M9.4 1.8L4 8.8H8L6.6 14.2L12 7.2H8L9.4 1.8Z" fill="#f6db78"/></svg>`,
+  owl: `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><circle cx="8" cy="8.5" r="5.2" stroke="#f0cf85" stroke-width="1.3"/><circle cx="6.2" cy="7.5" r="1.2" fill="#f0cf85"/><circle cx="9.8" cy="7.5" r="1.2" fill="#f0cf85"/><path d="M7.3 9.4L8 10.6L8.7 9.4" stroke="#f0cf85" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+};
+
+const CATEGORY_ICONS = {
+  roads: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><polygon points="8,2 14,8 8,14 2,8" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8H10.5" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 1.5"/></svg>`,
+  housing: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 7.5L8 2.8L13.5 7.5V13.2H2.5V7.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><rect x="6.5" y="9.2" width="3" height="4" stroke="currentColor" stroke-width="1.1"/></svg>`,
+  food: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 14V2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8 5.4L5.2 3.8M8 5.4L10.8 3.8M8 8.6L5 7M8 8.6L11 7M8 11.4L5.4 10M8 11.4L10.6 10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+  industry: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 13V7.5L7 5.5V7.5L11 5.5V13H3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M11 13H13.5V3.5H11V5.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
+  services: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.4C8 2.4 4.2 6.8 4.2 9.6C4.2 11.8 5.9 13.5 8 13.5C10.1 13.5 11.8 11.8 11.8 9.6C11.8 6.8 8 2.4 8 2.4Z" stroke="currentColor" stroke-width="1.3"/></svg>`,
+  culture: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.4L14 6H2L8 2.4Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M4.2 6V12.5M8 6V12.5M11.8 6V12.5M2.5 13H13.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`,
+};
+
+const RESOURCE_ICONS = {
+  wheat: `<svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 14V3" stroke="#e6ba52" stroke-width="1.4" stroke-linecap="round"/><path d="M8 5.5L5.2 3.8M8 5.5L10.8 3.8M8 8.3L4.8 6.6M8 8.3L11.2 6.6M8 11.1L5.2 9.5M8 11.1L10.8 9.5" stroke="#f0cd70" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  wool: `<svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5 11.8H11.4C12.8 11.8 13.8 10.8 13.8 9.5C13.8 8.3 12.9 7.3 11.7 7.2C11.4 5.4 9.8 4.1 7.9 4.1C6.1 4.1 4.6 5.3 4.3 7C3.1 7.3 2.2 8.3 2.2 9.5C2.2 10.8 3.4 11.8 5 11.8Z" fill="#f3ede1" fill-opacity="0.22" stroke="#f0e7d8" stroke-width="1.25"/></svg>`,
+  olive_oil: `<svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.4C8 2.4 4.2 6.8 4.2 9.7C4.2 11.9 5.9 13.6 8 13.6C10.1 13.6 11.8 11.9 11.8 9.7C11.8 6.8 8 2.4 8 2.4Z" fill="#7cb34b" fill-opacity="0.3" stroke="#9ad165" stroke-width="1.3"/></svg>`,
+  marble: `<svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><polygon points="8,2.2 13.5,5.3 8,8.4 2.5,5.3" fill="#f5f0e6" fill-opacity="0.32" stroke="#e4dac8" stroke-width="1.15" stroke-linejoin="round"/><polygon points="2.5,5.3 8,8.4 8,13.8 2.5,10.7" fill="#d3c9b7" fill-opacity="0.25" stroke="#cfc4b0" stroke-width="1.15" stroke-linejoin="round"/><polygon points="13.5,5.3 8,8.4 8,13.8 13.5,10.7" fill="#a89e8c" fill-opacity="0.28" stroke="#cfc4b0" stroke-width="1.15" stroke-linejoin="round"/></svg>`,
+};
+
 const BUILDING_ICONS = {
   road: `<svg viewBox="0 0 32 32"><polygon points="16,4 30,16 16,28 2,16" fill="#cfc4ad" stroke="#8e7f67" stroke-width="1.5"/><line x1="9" y1="16" x2="23" y2="16" stroke="#a6987e" stroke-width="1.5"/></svg>`,
   roadblock: `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="22" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="4" y="14" width="24" height="4" fill="#b84a2d"/><circle cx="16" cy="16" r="3" fill="#e3bb62" stroke="#8c6420"/></svg>`,
@@ -14,6 +53,7 @@ const BUILDING_ICONS = {
   agora_wool: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#c86f60"/><line x1="11" y1="7" x2="10" y2="14" stroke="#fbf7ee" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#fbf7ee" stroke-width="3"/><circle cx="12" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/><circle cx="20" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/></svg>`,
   agora_oil: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#68883e"/><line x1="11" y1="7" x2="10" y2="14" stroke="#f0d379" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#f0d379" stroke-width="3"/><ellipse cx="12" cy="21" rx="2.4" ry="3.8" fill="#5a7c36"/><ellipse cx="20" cy="21" rx="2.4" ry="3.8" fill="#5a7c36"/></svg>`,
   sheep_farm: `<svg viewBox="0 0 32 32"><rect x="3" y="17" width="26" height="10" rx="2" fill="#92b04e" stroke="#8c5a32" stroke-width="1.5"/><ellipse cx="14" cy="19" rx="6" ry="4" fill="#fbf8f1" stroke="#bfb49f"/><circle cx="20.5" cy="18" r="2.2" fill="#473c33"/><line x1="11" y1="22" x2="11" y2="25" stroke="#473c33" stroke-width="1.5"/><line x1="17" y1="22" x2="17" y2="25" stroke="#473c33" stroke-width="1.5"/></svg>`,
+  olive_grove: `<svg viewBox="0 0 32 32"><path d="M3 22 L16 17 L29 22 L29 27 L3 27 Z" fill="#829e4c" stroke="#c8bda5" stroke-width="1.3"/><line x1="4" y1="25" x2="28" y2="25" stroke="#cfc5ae" stroke-width="1.6"/><rect x="9.5" y="15" width="2.4" height="7" rx="0.8" fill="#6b4b2c"/><circle cx="10.7" cy="12" r="5.2" fill="#6d8c54"/><circle cx="8.8" cy="10.8" r="2.6" fill="#90ad74"/><rect x="20.2" y="16" width="2.2" height="6.5" rx="0.8" fill="#6b4b2c"/><circle cx="21.3" cy="13.2" r="4.6" fill="#5f7e48"/><circle cx="22.8" cy="12" r="2.2" fill="#88a66e"/><circle cx="9.2" cy="14" r="1.1" fill="#e5ca63"/><circle cx="12.4" cy="12.6" r="1.1" fill="#465f26"/><circle cx="20.2" cy="14.5" r="1.1" fill="#e5ca63"/><circle cx="22.8" cy="14.8" r="1.1" fill="#465f26"/></svg>`,
   olive_press: `<svg viewBox="0 0 32 32"><circle cx="10" cy="11" r="5.5" fill="#6f8c56"/><rect x="9" y="15" width="2" height="6" fill="#6e4d2e"/><circle cx="21" cy="20" r="6" fill="#d4cdc0" stroke="#8f887a" stroke-width="1.6"/><ellipse cx="21" cy="20" rx="2" ry="2" fill="#68883e"/></svg>`,
   marble_quarry: `<svg viewBox="0 0 32 32"><polygon points="4,24 12,12 24,14 28,24" fill="#ebe5d8" stroke="#9e9687"/><rect x="10" y="18" width="9" height="6" fill="#ffffff" stroke="#b9b09e"/><line x1="22" y1="24" x2="22" y2="7" stroke="#7c4f2b" stroke-width="2"/><line x1="22" y1="8" x2="13" y2="11" stroke="#7c4f2b" stroke-width="1.8"/></svg>`,
   storehouse: `<svg viewBox="0 0 32 32"><polygon points="16,5 28,12 4,12" fill="#c8603c"/><rect x="5" y="12" width="22" height="15" fill="#e6dcc6" stroke="#9b8f79"/><rect x="8" y="18" width="6" height="6" fill="#ffffff" stroke="#b9b09e"/><ellipse cx="18" cy="21" rx="2.4" ry="3.4" fill="#5e7e38"/><circle cx="24" cy="21" r="2.6" fill="#fbf7ee" stroke="#bfb39c"/></svg>`,
@@ -30,6 +70,58 @@ const BUILDING_ICONS = {
   sanctuary_zeus: `<svg viewBox="0 0 32 32"><polygon points="16,3 29,11 3,11" fill="#c8603c" stroke="#c99738" stroke-width="1.2"/><rect x="5" y="11" width="22" height="14" fill="#fbf7ee" stroke="#9e7839"/><rect x="7" y="12" width="2.4" height="12" fill="#e3dac8"/><rect x="12.5" y="12" width="2.4" height="12" fill="#e3dac8"/><rect x="18" y="12" width="2.4" height="12" fill="#e3dac8"/><rect x="23" y="12" width="2.4" height="12" fill="#e3dac8"/><path d="M17,5 L14,9 L17,9 L15,13" fill="none" stroke="#ffe15c" stroke-width="1.8"/><rect x="3" y="25" width="26" height="3" fill="#dfd6c3"/></svg>`,
   sanctuary_athena: `<svg viewBox="0 0 32 32"><polygon points="16,4 28,11 4,11" fill="#1d5d8a" stroke="#e3bb62" stroke-width="1.2"/><rect x="6" y="11" width="20" height="14" fill="#fbf7ee" stroke="#9e7839"/><rect x="8" y="12" width="2.5" height="12" fill="#e3dac8"/><rect x="14.7" y="12" width="2.5" height="12" fill="#e3dac8"/><rect x="21.5" y="12" width="2.5" height="12" fill="#e3dac8"/><circle cx="16" cy="8" r="2.5" fill="#e3bb62"/><rect x="4" y="25" width="24" height="3" fill="#dfd6c3"/></svg>`,
 };
+
+function getProductionChainHint(def) {
+  if (def.isOliveGrove) {
+    return 'Synergie : +45 % de rendement par Oliveraie (max 3) à ≤ 4 tuiles d’un Pressoir à olives';
+  }
+  if (def.id === 'olive_press') {
+    return 'Chaîne : Produit Huile d’olive (+45 % par Oliveraie voisine jusqu’à +150 %) → Entrepôt → Étal d’huile';
+  }
+  if (def.produces) {
+    const resName = RESOURCE_LABELS[def.produces] || def.produces;
+    const dest = def.produces === 'wheat' ? 'Grenier' : 'Entrepôt';
+    return `Chaîne : Produit ${resName} (×${def.batchSize || 4}) → ${dest}`;
+  }
+  if (def.isAgora && def.agoraResource) {
+    const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
+    const src = def.agoraResource === 'wheat' ? 'Grenier' : 'Entrepôt';
+    return `Chaîne : ${src} → Distribue ${resName} aux Maisons`;
+  }
+  if (def.id === 'granary') {
+    return `Logistique : Stocke le Blé (${def.storageCap}) → approvisionne les Agoras`;
+  }
+  if (def.isStorehouse) {
+    return `Logistique : Stocke Laine, Huile & Marbre (${def.storageCap}) → Agoras & Sanctuaires`;
+  }
+  if (def.isTradingPost) {
+    return `Commerce : Caravanes ↔ Sparte, Athènes, Corinthe & Delphes`;
+  }
+  if (def.isSanctuary) {
+    const godName = def.godType === 'god_zeus' ? 'Zeus' : 'Athéna';
+    return `Chantier sacré : ${def.marbleNeeded} Marbre (Entrepôt) → Invoque ${godName}`;
+  }
+  if (def.patrolWalker && WALKERS[def.patrolWalker]) {
+    return `Service : Patrouille (${WALKERS[def.patrolWalker].name}) le long des routes`;
+  }
+  return '';
+}
+
+function getTerrainRequirementHint(def) {
+  if (def.requiresFertileMin) {
+    return `Terrain requis : Vallée fertile (≥ ${def.requiresFertileMin} tuiles)`;
+  }
+  if (def.requiresRockOrMarbleMin) {
+    return `Terrain requis : Collines de marbre / roche (≥ ${def.requiresRockOrMarbleMin} tuiles)`;
+  }
+  if (def.requiresRoad) {
+    return 'Placement : Se pose directement sur une Route pavée';
+  }
+  if (def.unique) {
+    return 'Monument unique (1 par cité) · Accès route requis';
+  }
+  return '';
+}
 
 export class HudController {
   constructor(sim, uiState, callbacks = {}) {
@@ -49,6 +141,21 @@ export class HudController {
     this.guideDismissed = false;
     this.journalCollapsed = false;
     this.lastInspectorHtml = '';
+    this._cache = Object.create(null);
+    this._buildCards = [];
+    this._overlayBtns = [];
+    this._cardsVersion = 0;
+    this._lastNotifKey = '';
+    this._lastObjectivesHtml = '';
+    this._lastVictoryKey = '';
+    this._lastZoomPct = -1;
+    this._lastSpeedKey = '';
+    this._lastToolKey = '';
+    this._lastOverlayKey = '';
+    this._lastAffordKey = '';
+    this._inspectorVisible = false;
+    this._inspectorFooterVisible = false;
+    this._inspectorDemolishLabel = '';
 
     this.els = {
       drachmae: document.getElementById('hud-drachmae'),
@@ -66,6 +173,7 @@ export class HudController {
       centerBtn: document.getElementById('btn-center-camera'),
       tradeBtn: document.getElementById('btn-open-trade'),
       objectivesBtn: document.getElementById('btn-open-objectives'),
+      objectivesCount: document.getElementById('hud-objectives-count'),
       saveBtn: document.getElementById('btn-save-game'),
       loadBtn: document.getElementById('btn-load-game'),
       newBtn: document.getElementById('btn-new-game'),
@@ -76,6 +184,12 @@ export class HudController {
       zoomResetBtn: document.getElementById('btn-zoom-reset'),
       selectBtn: document.getElementById('btn-tool-select'),
       demolishBtn: document.getElementById('btn-tool-demolish'),
+      buildPanel: document.getElementById('build-panel'),
+      buildTooltip: document.getElementById('build-tooltip'),
+      buildListWrap: document.getElementById('build-list-wrap'),
+      shortcutsBtn: document.getElementById('btn-shortcuts-help'),
+      shortcutsPopover: document.getElementById('shortcuts-popover'),
+      shortcutsClose: document.getElementById('shortcuts-close'),
       catTabs: document.getElementById('build-category-tabs'),
       buildList: document.getElementById('build-list'),
       overlayBar: document.getElementById('overlay-bar'),
@@ -110,16 +224,43 @@ export class HudController {
     this.refresh();
   }
 
+  _setText(key, el, val) {
+    if (!el || this._cache[key] === val) return;
+    this._cache[key] = val;
+    el.textContent = val;
+  }
+
+  _setClass(key, el, cls, active) {
+    const flag = Boolean(active);
+    if (!el || this._cache[key] === flag) return;
+    this._cache[key] = flag;
+    el.classList.toggle(cls, flag);
+  }
+
+  _setClassName(key, el, clsName) {
+    if (!el || this._cache[key] === clsName) return;
+    this._cache[key] = clsName;
+    el.className = clsName;
+  }
+
   setSimulation(sim) {
     this.sim = sim;
     this.lastInspectorHtml = '';
+    this._cache = Object.create(null);
+    this._lastNotifKey = '';
+    this._lastObjectivesHtml = '';
+    this._lastVictoryKey = '';
+    this._lastSpeedKey = '';
+    this._lastAffordKey = '';
     this.closeAllModals();
     this.refresh();
   }
 
   syncZoomLabel(zoom) {
-    if (this.els.zoomResetBtn) {
-      this.els.zoomResetBtn.textContent = `${Math.round((zoom || 1) * 100)}%`;
+    const pct = Math.round((zoom || 1) * 100);
+    if (this.els.zoomResetBtn && this._lastZoomPct !== pct) {
+      this._lastZoomPct = pct;
+      this.els.zoomResetBtn.textContent = `${pct}%`;
     }
   }
 
@@ -143,8 +284,18 @@ export class HudController {
 
     if (this.els.tradeBtn) this.els.tradeBtn.addEventListener('click', () => this.toggleTradeModal());
     if (this.els.tradeClose) this.els.tradeClose.addEventListener('click', () => this.closeAllModals());
+    if (this.els.tradeModal) {
+      this.els.tradeModal.addEventListener('click', (e) => {
+        if (e.target === this.els.tradeModal) this.closeAllModals();
+      });
+    }
     if (this.els.objectivesBtn) this.els.objectivesBtn.addEventListener('click', () => this.toggleObjectivesModal());
     if (this.els.objectivesClose) this.els.objectivesClose.addEventListener('click', () => this.closeAllModals());
+    if (this.els.objectivesModal) {
+      this.els.objectivesModal.addEventListener('click', (e) => {
+        if (e.target === this.els.objectivesModal) this.closeAllModals();
+      });
+    }
 
     if (this.els.saveBtn) this.els.saveBtn.addEventListener('click', () => this.onSaveGame());
     if (this.els.loadBtn) this.els.loadBtn.addEventListener('click', () => this.onLoadGame());
@@ -196,23 +347,85 @@ export class HudController {
     this.els.advisorToggle.addEventListener('click', () => {
       this.journalCollapsed = !this.journalCollapsed;
       this.els.advisorContent.classList.toggle('hidden', this.journalCollapsed);
-      this.els.advisorToggle.textContent = this.journalCollapsed ? '▸' : '▾';
+      this.els.advisorToggle.classList.toggle('is-collapsed', this.journalCollapsed);
     });
 
     this.els.guideClose.addEventListener('click', () => {
       this.guideDismissed = true;
       this.els.guideBox.classList.add('hidden');
     });
+
+    if (this.els.buildList) {
+      this.els.buildList.addEventListener('mouseleave', () => this.hideBuildTooltip());
+      this.els.buildList.addEventListener('scroll', () => this.updateBuildListScrollIndicators());
+      this.els.buildList.addEventListener(
+        'wheel',
+        (e) => {
+          const el = this.els.buildList;
+          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+            e.preventDefault();
+            el.scrollLeft += e.deltaY;
+            this.updateBuildListScrollIndicators();
+          }
+        },
+        { passive: false }
+      );
+    }
+
+    if (this.els.shortcutsBtn && this.els.shortcutsPopover) {
+      this.els.shortcutsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = this.els.shortcutsPopover.classList.contains('hidden');
+        this.els.shortcutsPopover.classList.toggle('hidden', !willOpen);
+        this.els.shortcutsBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        if (willOpen) this.hideBuildTooltip();
+      });
+      if (this.els.shortcutsClose) {
+        this.els.shortcutsClose.addEventListener('click', () => this.closeShortcutsPopover());
+      }
+      document.addEventListener('click', (e) => {
+        if (
+          !this.els.shortcutsPopover.classList.contains('hidden') &&
+          !this.els.shortcutsPopover.contains(e.target) &&
+          e.target !== this.els.shortcutsBtn
+        ) {
+          this.closeShortcutsPopover();
+        }
+      });
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', () => this.updateBuildListScrollIndicators());
+    }
+  }
+
+  closeShortcutsPopover() {
+    if (this.els.shortcutsPopover && !this.els.shortcutsPopover.classList.contains('hidden')) {
+      this.els.shortcutsPopover.classList.add('hidden');
+      if (this.els.shortcutsBtn) this.els.shortcutsBtn.setAttribute('aria-expanded', 'false');
+      return true;
+    }
+    return false;
+  }
+
+  updateBuildListScrollIndicators() {
+    const wrap = this.els.buildListWrap;
+    const list = this.els.buildList;
+    if (!wrap || !list) return;
+    const maxScroll = list.scrollWidth - list.clientWidth;
+    wrap.classList.toggle('can-scroll-left', list.scrollLeft > 4);
+    wrap.classList.toggle('can-scroll-right', maxScroll > 4 && list.scrollLeft < maxScroll - 4);
   }
 
   syncMuteButton(muted) {
     if (!this.els.muteBtn) return;
-    this.els.muteBtn.textContent = muted ? '🔇' : '🔊';
+    this.els.muteBtn.innerHTML = muted ? UI_SVG.muteOn : UI_SVG.muteOff;
+    this.els.muteBtn.classList.toggle('is-muted', Boolean(muted));
     this.els.muteBtn.title = muted ? 'Activer le son (M)' : 'Couper le son (M)';
   }
 
   closeAllModals() {
-    let closedAny = false;
+    let closedAny = this.closeShortcutsPopover();
     for (const m of [this.els.tradeModal, this.els.objectivesModal]) {
       if (m && !m.classList.contains('hidden')) {
         m.classList.add('hidden');
@@ -242,10 +455,57 @@ export class HudController {
     }
   }
 
+  showBuildTooltip(def, cardEl) {
+    const tt = this.els.buildTooltip;
+    const panel = this.els.buildPanel;
+    if (!tt || !panel) return;
+    if (this.els.shortcutsPopover && !this.els.shortcutsPopover.classList.contains('hidden')) return;
+
+    const chainHint = getProductionChainHint(def);
+    const terrainHint = getTerrainRequirementHint(def);
+    const statChips = [`<span class="tt-stat">Emprise : ${def.w}×${def.h}</span>`];
+    if (def.workers > 0) statChips.push(`<span class="tt-stat">Ouvriers : ${def.workers}</span>`);
+    if (def.storageCap) statChips.push(`<span class="tt-stat">Stock max : ${def.storageCap}</span>`);
+    if (def.marbleNeeded) statChips.push(`<span class="tt-stat">Marbre : ${def.marbleNeeded}</span>`);
+    if (def.appeal) {
+      const cls = def.appeal > 0 ? 'pos' : 'neg';
+      const sign = def.appeal > 0 ? '+' : '';
+      statChips.push(`<span class="tt-stat ${cls}">Attrait : ${sign}${def.appeal} (r=${def.appealRadius})</span>`);
+    }
+
+    tt.innerHTML = `
+      <div class="tt-head">
+        <span class="tt-title">${def.name}</span>
+        <span class="tt-cost">${def.cost} Dr</span>
+      </div>
+      <div class="tt-desc">${def.description}</div>
+      ${chainHint ? `<div class="tt-chain">${chainHint}</div>` : ''}
+      ${terrainHint ? `<div class="tt-req">${terrainHint}</div>` : ''}
+      <div class="tt-stats">${statChips.join('')}</div>
+    `;
+
+    tt.classList.remove('hidden');
+    const panelRect = panel.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    const ttWidth = tt.offsetWidth || 304;
+    const cardCenter = cardRect.left - panelRect.left + cardRect.width / 2;
+    const desiredLeft = cardCenter - ttWidth / 2;
+    const maxLeft = Math.max(8, panelRect.width - ttWidth - 8);
+    const finalLeft = Math.max(8, Math.min(maxLeft, desiredLeft));
+    tt.style.left = `${finalLeft}px`;
+    const caretX = Math.max(18, Math.min(ttWidth - 18, cardCenter - finalLeft));
+    tt.style.setProperty('--caret-x', `${Math.round(caretX)}px`);
+  }
+
+  hideBuildTooltip() {
+    if (this.els.buildTooltip) {
+      this.els.buildTooltip.classList.add('hidden');
+    }
+  }
+
   renderTradeModal() {
     if (!this.els.tradeOrdersBody || !this.els.tradeMapSvg) return;
 
-    // 1. Carte vectorielle SVG inline de la Grèce antique & routes commerciales
     const activeCities = new Set();
     for (const res of TRADABLE_RESOURCES) {
       const mode = this.sim.tradeOrders[res];
@@ -255,39 +515,92 @@ export class HudController {
       }
     }
 
+    const labelOffsets = {
+      sparta: { dx: 0, dy: 18, anchor: 'middle' },
+      corinth: { dx: 0, dy: -11, anchor: 'middle' },
+      athens: { dx: 4, dy: -11, anchor: 'middle' },
+      delphi: { dx: 0, dy: -11, anchor: 'middle' },
+    };
+
     const routesSvg = GREEK_CITIES.map((c) => {
       const active = activeCities.has(c.id);
       return `<line x1="${OLYMPIA_MAP_POS.x}" y1="${OLYMPIA_MAP_POS.y}" x2="${c.x}" y2="${c.y}"
-        stroke="${active ? '#e3b23c' : 'rgba(244,236,218,0.45)'}"
-        stroke-width="${active ? 2.6 : 1.3}"
+        stroke="${active ? '#f0cf85' : 'rgba(244,237,224,0.34)'}"
+        stroke-width="${active ? 2.6 : 1.25}"
         stroke-dasharray="${active ? '6 3' : '3 4'}" />`;
     }).join('');
 
     const citiesSvg = GREEK_CITIES.map((c) => {
       const active = activeCities.has(c.id);
+      const off = labelOffsets[c.id] || { dx: 0, dy: -10, anchor: 'middle' };
       return `
         <g>
-          <circle cx="${c.x}" cy="${c.y}" r="${active ? 6.5 : 5}" fill="${active ? '#e3bb62' : '#f4ecda'}" stroke="#7c5618" stroke-width="1.6"/>
-          <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11" font-weight="700" fill="#fffaf0" stroke="#184768" stroke-width="2.6" paint-order="stroke">${c.name}</text>
+          ${active ? `<circle cx="${c.x}" cy="${c.y}" r="10.5" fill="#f0cf85" fill-opacity="0.22"/>` : ''}
+          <circle cx="${c.x}" cy="${c.y}" r="${active ? 6 : 4.8}" fill="${active ? '#f0cf85' : '#f4ede0'}" stroke="#112236" stroke-width="1.6"/>
+          <text x="${c.x + off.dx}" y="${c.y + off.dy}" text-anchor="${off.anchor}" font-size="10.5" font-weight="700" fill="#f7f1e3" stroke="#0d2238" stroke-width="3" paint-order="stroke">${c.name}</text>
         </g>`;
     }).join('');
 
     this.els.tradeMapSvg.innerHTML = `
-      <rect width="340" height="210" rx="6" fill="#1e6fa3"/>
-      <path d="M22,20 L135,16 L185,48 L226,65 L268,118 L244,136 L205,120 L195,146 L176,184 L132,178 L98,154 L86,120 L54,84 Z"
-        fill="#d7c99d" stroke="#a69566" stroke-width="1.6"/>
-      <path d="M274,148 L314,158 L302,174 L268,162 Z" fill="#d7c99d" stroke="#a69566" stroke-width="1.2"/>
+      <defs>
+        <radialGradient id="aegeanSeaGrad" cx="62%" cy="42%" r="72%">
+          <stop offset="0%" stop-color="#1c5c8e"/>
+          <stop offset="58%" stop-color="#123f66"/>
+          <stop offset="100%" stop-color="#0b2844"/>
+        </radialGradient>
+        <linearGradient id="hellasLandGrad" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stop-color="#ded0a6"/>
+          <stop offset="55%" stop-color="#cbb887"/>
+          <stop offset="100%" stop-color="#b59f6e"/>
+        </linearGradient>
+      </defs>
+      <rect width="340" height="210" rx="7" fill="url(#aegeanSeaGrad)"/>
+      <g stroke="rgba(168,214,244,0.09)" stroke-width="0.75">
+        <line x1="0" y1="52" x2="340" y2="52"/>
+        <line x1="0" y1="105" x2="340" y2="105"/>
+        <line x1="0" y1="158" x2="340" y2="158"/>
+        <line x1="85" y1="0" x2="85" y2="210"/>
+        <line x1="170" y1="0" x2="170" y2="210"/>
+        <line x1="255" y1="0" x2="255" y2="210"/>
+        <line x1="36" y1="174" x2="290" y2="30" stroke-dasharray="3 4"/>
+      </g>
+      <path d="M44,18 L156,14 L196,36 L216,64 L244,96 L263,122 L255,141 L234,132 L206,125 L194,123 L212,144 L194,152 L185,169 L180,190 L166,178 L157,194 L142,176 L124,186 L104,164 L96,142 L92,124 L110,108 L144,107 L176,113 L183,115 L174,102 L148,95 L114,94 L90,96 L74,72 L54,44 Z"
+        fill="url(#hellasLandGrad)" stroke="#8a7548" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M224,52 L252,72 L281,104 L273,114 L244,86 L219,62 Z"
+        fill="url(#hellasLandGrad)" stroke="#8a7548" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M68,112 L79,115 L77,128 L66,125 Z M75,137 L84,140 L81,149 L73,146 Z"
+        fill="url(#hellasLandGrad)" stroke="#8a7548" stroke-width="0.9"/>
+      <path d="M286,128 L296,133 L292,141 L282,136 Z M304,148 L315,152 L311,163 L300,158 Z M282,158 L291,161 L288,169 L279,166 Z M264,174 L274,176 L271,183 L261,180 Z"
+        fill="url(#hellasLandGrad)" stroke="#8a7548" stroke-width="0.9"/>
+      <text x="304" y="92" text-anchor="middle" font-size="8.5" font-style="italic" letter-spacing="0.16em" fill="rgba(196,228,248,0.45)">MER ÉGÉE</text>
+      <g transform="translate(34,174)" opacity="0.72">
+        <circle cx="0" cy="0" r="13" fill="rgba(9,26,44,0.45)" stroke="#d9b263" stroke-width="0.9"/>
+        <polygon points="0,-10 2.5,-2 0,-4 -2.5,-2" fill="#f0cf85"/>
+        <polygon points="0,10 2.2,2 0,4 -2.2,2" fill="#9fb6cc"/>
+        <polygon points="-10,0 -2,-2.2 -4,0 -2,2.2" fill="#9fb6cc"/>
+        <polygon points="10,0 2,-2.2 4,0 2,2.2" fill="#9fb6cc"/>
+        <text x="0" y="-15" text-anchor="middle" font-size="7.5" font-weight="700" fill="#f0cf85">N</text>
+      </g>
       ${routesSvg}
-      <circle cx="${OLYMPIA_MAP_POS.x}" cy="${OLYMPIA_MAP_POS.y}" r="7.5" fill="#c8603c" stroke="#fff7e2" stroke-width="2"/>
-      <text x="${OLYMPIA_MAP_POS.x}" y="${OLYMPIA_MAP_POS.y + 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff7e2" stroke="#532414" stroke-width="2.6" paint-order="stroke">OLYMPIA</text>
+      <circle cx="${OLYMPIA_MAP_POS.x}" cy="${OLYMPIA_MAP_POS.y}" r="11" fill="#d45b3f" fill-opacity="0.28"/>
+      <circle cx="${OLYMPIA_MAP_POS.x}" cy="${OLYMPIA_MAP_POS.y}" r="6.8" fill="#d45b3f" stroke="#fff7e2" stroke-width="2"/>
+      <text x="${OLYMPIA_MAP_POS.x - 11}" y="${OLYMPIA_MAP_POS.y + 4}" text-anchor="end" font-size="11" font-weight="700" letter-spacing="0.06em" fill="#f7e3ab" stroke="#182230" stroke-width="3.2" paint-order="stroke">OLYMPIA</text>
       ${citiesSvg}
     `;
 
-    // 2. Tableau d'ordres d'Export / Import
     const hasPost = this.sim.buildings.some((b) => b.type === 'trading_post' && !b.ruined && b.hasRoadAccess);
+    const revStr = Math.floor(this.sim.stats.totalTradeRevenue).toLocaleString('fr-FR');
+    const spentStr = Math.floor(this.sim.stats.totalTradeSpent).toLocaleString('fr-FR');
     this.els.tradeSummary.innerHTML = `
-      <span>Revenus d’exportation : <strong>${this.sim.stats.totalTradeRevenue} Dr</strong> · Dépenses d’import : <strong>${this.sim.stats.totalTradeSpent} Dr</strong></span>
-      ${!hasPost ? '<div class="trade-warn">⚠ Construisez un <strong>Comptoir de commerce</strong> relié à la route royale pour recevoir les caravanes.</div>' : ''}
+      <div class="trade-summary-metrics">
+        <span>Revenus d’exportation : <strong class="trade-rev">+${revStr} Dr</strong></span>
+        <span>Dépenses d’import : <strong class="trade-exp">−${spentStr} Dr</strong></span>
+      </div>
+      ${
+        !hasPost
+          ? `<div class="trade-warn">${UI_SVG.warning}<span>Construisez un <strong>Comptoir de commerce</strong> relié à la route royale pour accueillir les caravanes.</span></div>`
+          : ''
+      }
     `;
 
     this.els.tradeOrdersBody.innerHTML = '';
@@ -301,11 +614,11 @@ export class HudController {
       row.className = 'trade-row';
       row.innerHTML = `
         <div class="trade-res-info">
-          <strong>${RESOURCE_LABELS[res]}</strong>
+          <strong class="trade-res-name">${RESOURCE_ICONS[res] || ''}${RESOURCE_LABELS[res]}</strong>
           <span class="trade-stock">Stock : ${stock}</span>
           <span class="trade-prices">
             ${exp ? `Export : +${exp.price} Dr (${exp.city.name})` : 'Export indisponible'} ·
-            ${imp ? `Import : -${imp.price} Dr (${imp.city.name})` : 'Import indisponible'}
+            ${imp ? `Import : −${imp.price} Dr (${imp.city.name})` : 'Import indisponible'}
           </span>
         </div>
         <div class="trade-btns">
@@ -328,33 +641,49 @@ export class HudController {
   renderObjectivesModal() {
     if (!this.els.objectivesBody) return;
     const obj = this.sim.getObjectives();
-    this.els.objectivesBody.innerHTML = obj.items
+    const fmtDetail = (str) =>
+      String(str).replace(/\b(\d{4,})\b/g, (m) => Number(m).toLocaleString('fr-FR'));
+    const html = obj.items
       .map(
         (item) => `
       <div class="obj-item ${item.done ? 'obj-done' : ''}">
         <div class="obj-head">
-          <span>${item.done ? '✅' : '🏛'} <strong>${item.title}</strong></span>
-          <span class="obj-detail">${item.detail}</span>
+          <span class="obj-title-wrap">${item.done ? UI_SVG.objDone : UI_SVG.objTodo}<strong>${item.title}</strong></span>
+          <span class="obj-detail">${fmtDetail(item.detail)}</span>
         </div>
         <div class="gauge-track"><div class="gauge-fill ${item.done ? 'fill-hygiene' : 'fill-food'}" style="width:${Math.round(item.progress * 100)}%"></div></div>
       </div>`
       )
       .join('');
+    if (html !== this._lastObjectivesHtml) {
+      this._lastObjectivesHtml = html;
+      this.els.objectivesBody.innerHTML = html;
+    }
   }
 
   renderVictoryBannerIfNeeded() {
     if (!this.els.victoryModal) return;
-    if (this.sim.victoryReached && !this.sim.victoryAcknowledged) {
+    const show = Boolean(this.sim.victoryReached && !this.sim.victoryAcknowledged);
+    if (show) {
       const sanctuaries = this.sim.buildings.filter((b) => BUILDINGS[b.type].isSanctuary && b.completed).length;
-      this.els.victoryStats.innerHTML = `
-        <div><span>Date</span><strong>${this.sim.getDateString()}</strong></div>
-        <div><span>Population</span><strong>${this.sim.stats.population} citoyens</strong></div>
-        <div><span>Trésorerie</span><strong>${Math.floor(this.sim.drachmae)} Dr</strong></div>
-        <div><span>Sanctuaires</span><strong>${sanctuaries} achevé(s)</strong></div>
-      `;
-      this.els.victoryModal.classList.remove('hidden');
-    } else {
-      this.els.victoryModal.classList.add('hidden');
+      const key = `1|${this.sim.getDateString()}|${this.sim.stats.population}|${Math.floor(this.sim.drachmae)}|${sanctuaries}`;
+      if (key !== this._lastVictoryKey) {
+        this._lastVictoryKey = key;
+        this.els.victoryStats.innerHTML = `
+          <div><span>Date</span><strong>${this.sim.getDateString()}</strong></div>
+          <div><span>Population</span><strong>${this.sim.stats.population.toLocaleString('fr-FR')} citoyens</strong></div>
+          <div><span>Trésorerie</span><strong>${Math.floor(this.sim.drachmae).toLocaleString('fr-FR')} Dr</strong></div>
+          <div><span>Sanctuaires</span><strong>${sanctuaries} achevé(s)</strong></div>
+        `;
+      }
+      if (this.els.victoryModal.classList.contains('hidden')) {
+        this.els.victoryModal.classList.remove('hidden');
+      }
+    } else if (this._lastVictoryKey !== '0') {
+      this._lastVictoryKey = '0';
+      if (!this.els.victoryModal.classList.contains('hidden')) {
+        this.els.victoryModal.classList.add('hidden');
+      }
     }
   }
 
@@ -366,16 +695,23 @@ export class HudController {
 
   syncToolHighlight() {
     const t = this.uiState.activeTool;
+    const key = `${t}|${this._cardsVersion}`;
+    if (key === this._lastToolKey) return;
+    this._lastToolKey = key;
+
     this.els.selectBtn.classList.toggle('active', t === 'select');
     this.els.demolishBtn.classList.toggle('active', t === 'demolish');
-    this.els.buildList.querySelectorAll('.build-card').forEach((card) => {
+    for (let i = 0; i < this._buildCards.length; i++) {
+      const card = this._buildCards[i];
       card.classList.toggle('active', card.dataset.building === t);
-    });
+    }
   }
 
   renderOverlayBar() {
     if (!this.els.overlayBar) return;
     this.els.overlayBar.innerHTML = '';
+    this._overlayBtns = [];
+    this._lastOverlayKey = '';
     for (const mode of OVERLAY_MODES) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -387,14 +723,20 @@ export class HudController {
         this.syncOverlayHighlight();
       });
       this.els.overlayBar.appendChild(btn);
+      this._overlayBtns.push(btn);
     }
+    this._lastOverlayKey = this.uiState.overlayMode;
   }
 
   syncOverlayHighlight() {
     if (!this.els.overlayBar) return;
-    this.els.overlayBar.querySelectorAll('.overlay-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.overlay === this.uiState.overlayMode);
-    });
+    const mode = this.uiState.overlayMode;
+    if (mode === this._lastOverlayKey) return;
+    this._lastOverlayKey = mode;
+    for (let i = 0; i < this._overlayBtns.length; i++) {
+      const btn = this._overlayBtns[i];
+      btn.classList.toggle('active', btn.dataset.overlay === mode);
+    }
   }
 
   renderCategoryTabs() {
@@ -403,9 +745,10 @@ export class HudController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `cat-tab${cat.id === this.activeCategory ? ' active' : ''}`;
-      btn.textContent = cat.label;
+      btn.innerHTML = `${CATEGORY_ICONS[cat.id] || ''}<span>${cat.label}</span>`;
       btn.addEventListener('click', () => {
         this.activeCategory = cat.id;
+        this.hideBuildTooltip();
         this.renderCategoryTabs();
         this.renderBuildCards();
       });
@@ -416,6 +759,11 @@ export class HudController {
   renderBuildCards() {
     const items = BUILDING_LIST.filter((b) => b.category === this.activeCategory);
     this.els.buildList.innerHTML = '';
+    this._buildCards = [];
+    this._cardsVersion++;
+    this._lastToolKey = '';
+    this._lastAffordKey = '';
+    this.hideBuildTooltip();
 
     for (const def of items) {
       const card = document.createElement('button');
@@ -423,64 +771,122 @@ export class HudController {
       card.className = `build-card${this.uiState.activeTool === def.id ? ' active' : ''}`;
       card.dataset.building = def.id;
 
-      const workersText = def.workers > 0 ? `<span>👷 ${def.workers}</span>` : `<span>${def.w}×${def.h}</span>`;
-      const extraTag = def.marbleNeeded ? `<span>🏛 ${def.marbleNeeded} Marbre</span>` : `<span>${def.w}×${def.h} tuiles</span>`;
+      const workerTag =
+        def.workers > 0
+          ? `<span class="build-chip" title="Ouvriers requis">${UI_SVG.worker}${def.workers}</span>`
+          : '';
+      const sizeTag = `<span class="build-chip">${def.w}×${def.h}</span>`;
+      const specialTag = def.marbleNeeded
+        ? `<span class="build-chip chip-marble">${def.marbleNeeded} Marbre</span>`
+        : def.requiresFertileMin
+          ? `<span class="build-chip chip-req">Fertile</span>`
+          : def.requiresRockOrMarbleMin
+            ? `<span class="build-chip chip-marble">Roche</span>`
+            : '';
+
       card.innerHTML = `
         <div class="build-icon">${BUILDING_ICONS[def.id] || ''}</div>
         <div class="build-meta">
           <div class="build-head">
             <span class="build-name">${def.name}</span>
-            <span class="build-cost">${def.cost} Dr</span>
           </div>
-          <div class="build-desc">${def.description}</div>
-          <div class="build-tags">${workersText}${extraTag}</div>
+          <div class="build-tags">
+            <span class="build-cost">${def.cost} Dr</span>
+            ${workerTag}
+            ${specialTag || sizeTag}
+          </div>
         </div>
       `;
 
       card.addEventListener('click', () => this.setTool(def.id));
+      card.addEventListener('mouseenter', () => this.showBuildTooltip(def, card));
+      card.addEventListener('focus', () => this.showBuildTooltip(def, card));
+      card.addEventListener('blur', () => this.hideBuildTooltip());
       this.els.buildList.appendChild(card);
+      this._buildCards.push(card);
     }
+    this.els.buildList.scrollLeft = 0;
     this.syncToolHighlight();
+    this.syncAffordability();
+    this.updateBuildListScrollIndicators();
+  }
+
+  syncAffordability() {
+    if (!this.els.buildList) return;
+    const cash = Math.floor(this.sim.drachmae);
+    const key = `${cash}|${this._cardsVersion}`;
+    if (key === this._lastAffordKey) return;
+    this._lastAffordKey = key;
+
+    for (let i = 0; i < this._buildCards.length; i++) {
+      const card = this._buildCards[i];
+      const def = BUILDINGS[card.dataset.building];
+      if (!def) continue;
+      const unaffordable = this.sim.drachmae < def.cost;
+      if (card.classList.contains('unaffordable') !== unaffordable) {
+        card.classList.toggle('unaffordable', unaffordable);
+      }
+    }
   }
 
   refresh() {
     const s = this.sim.stats;
-    this.els.drachmae.textContent = `${Math.floor(this.sim.drachmae).toLocaleString('fr-FR')} Dr`;
-    if (this.els.drachmaeBox) {
-      this.els.drachmaeBox.classList.toggle('alert', this.sim.drachmae < 0);
+    const drachmaeFloor = Math.floor(this.sim.drachmae);
+    if (this._cache.drachmaeNum !== drachmaeFloor) {
+      this._cache.drachmaeNum = drachmaeFloor;
+      this._setText('drachmae', this.els.drachmae, `${drachmaeFloor.toLocaleString('fr-FR')} Dr`);
     }
+    this._setClass('drachmaeAlert', this.els.drachmaeBox, 'alert', this.sim.drachmae < 0);
+
     if (this.els.treasuryTrend) {
       const net = Math.round(this.sim.lastMonthNet || 0);
-      const sign = net > 0 ? '+' : '';
-      this.els.treasuryTrend.textContent = `${sign}${net}/m`;
-      this.els.treasuryTrend.className = `trend-tag ${net > 0 ? 'trend-pos' : net < 0 ? 'trend-neg' : ''}`;
+      if (this._cache.treasuryNet !== net) {
+        this._cache.treasuryNet = net;
+        const sign = net > 0 ? '+' : '';
+        this._setText('treasuryTrend', this.els.treasuryTrend, `${sign}${net}/m`);
+        this._setClassName(
+          'treasuryTrendCls',
+          this.els.treasuryTrend,
+          `trend-tag ${net > 0 ? 'trend-pos' : net < 0 ? 'trend-neg' : ''}`
+        );
+      }
     }
 
-    this.els.population.textContent = `${s.population} / ${s.maxPopulation}`;
-    this.els.workforce.textContent = `${s.workersEmployed} / ${s.workersNeeded}`;
-    this.els.workforceBox.classList.toggle('alert', s.workersNeeded > s.workforce);
+    this._setText('pop', this.els.population, `${s.population} / ${s.maxPopulation}`);
+    this._setText('wf', this.els.workforce, `${s.workersEmployed} / ${s.workersNeeded}`);
+    this._setClass('wfAlert', this.els.workforceBox, 'alert', s.workersNeeded > s.workforce);
 
-    this.els.wheat.textContent = `${s.wheatInGranaries}`;
-    if (this.els.wool) this.els.wool.textContent = `${s.woolInStorehouses}`;
-    if (this.els.oil) this.els.oil.textContent = `${s.oilInStorehouses}`;
-    if (this.els.marble) this.els.marble.textContent = `${s.marbleInStorehouses}`;
-    this.els.date.textContent = this.sim.getDateString();
+    this._setText('wheat', this.els.wheat, `${s.wheatInGranaries}`);
+    this._setText('wool', this.els.wool, `${s.woolInStorehouses}`);
+    this._setText('oil', this.els.oil, `${s.oilInStorehouses}`);
+    this._setText('marble', this.els.marble, `${s.marbleInStorehouses}`);
+    this._setText('date', this.els.date, this.sim.getDateString());
 
     if (this.els.objectivesBtn) {
       const obj = this.sim.getObjectives();
-      this.els.objectivesBtn.textContent = `🏆 ${obj.completedCount}/${obj.totalCount}`;
-      this.els.objectivesBtn.classList.toggle('obj-ready', obj.allCompleted);
+      const objText = `${obj.completedCount}/${obj.totalCount}`;
+      if (this.els.objectivesCount) {
+        this._setText('objCount', this.els.objectivesCount, objText);
+      } else {
+        this._setText('objCount', this.els.objectivesBtn, objText);
+      }
+      this._setClass('objReady', this.els.objectivesBtn, 'obj-ready', obj.allCompleted);
     }
 
-    this.els.speedButtons.forEach((btn) => {
-      const v = btn.dataset.speed;
-      const isActive =
-        (v === 'pause' && this.sim.paused) ||
-        (!this.sim.paused && Number(v) === this.sim.speed);
-      btn.classList.toggle('active', isActive);
-    });
+    const speedKey = `${this.sim.paused ? 1 : 0}|${this.sim.speed}`;
+    if (speedKey !== this._lastSpeedKey) {
+      this._lastSpeedKey = speedKey;
+      this.els.speedButtons.forEach((btn) => {
+        const v = btn.dataset.speed;
+        const isActive =
+          (v === 'pause' && this.sim.paused) ||
+          (!this.sim.paused && Number(v) === this.sim.speed);
+        btn.classList.toggle('active', isActive);
+      });
+    }
 
     this.syncToolHighlight();
+    this.syncAffordability();
     this.syncOverlayHighlight();
     this.renderNotifications();
     this.renderInspector();
@@ -492,22 +898,34 @@ export class HudController {
   }
 
   renderNotifications() {
-    const latest = this.sim.notifications.slice(0, 4);
-    this.els.notifList.innerHTML = latest
-      .map(
-        (n) => `
+    const notifs = this.sim.notifications;
+    const count = Math.min(4, notifs.length);
+    let key = `${count}`;
+    for (let i = 0; i < count; i++) {
+      key += `|${notifs[i].id}`;
+    }
+    if (key === this._lastNotifKey) return;
+    this._lastNotifKey = key;
+
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const n = notifs[i];
+      html += `
         <li class="notif notif-${n.level}">
           <span class="notif-date">${n.dateStr}</span>
           <span class="notif-text">${n.text}</span>
-        </li>`
-      )
-      .join('');
+        </li>`;
+    }
+    this.els.notifList.innerHTML = html;
   }
 
   renderInspector() {
     const sel = this.uiState.selection;
     if (!sel) {
-      this.els.inspector.classList.add('hidden');
+      if (this._inspectorVisible || !this.els.inspector.classList.contains('hidden')) {
+        this.els.inspector.classList.add('hidden');
+        this._inspectorVisible = false;
+      }
       this.lastInspectorHtml = '';
       return;
     }
@@ -516,7 +934,10 @@ export class HudController {
       const w = this.sim.walkers.find((item) => item.id === sel.id);
       if (!w) {
         this.uiState.selection = null;
-        this.els.inspector.classList.add('hidden');
+        if (this._inspectorVisible || !this.els.inspector.classList.contains('hidden')) {
+          this.els.inspector.classList.add('hidden');
+          this._inspectorVisible = false;
+        }
         this.lastInspectorHtml = '';
         return;
       }
@@ -541,8 +962,14 @@ export class HudController {
         </div>
         <div class="insp-advice"><strong>Rôle :</strong> ${def.role}</div>
       `;
-      this.els.inspector.classList.remove('hidden');
-      if (this.els.inspectorFooter) this.els.inspectorFooter.classList.add('hidden');
+      if (!this._inspectorVisible) {
+        this.els.inspector.classList.remove('hidden');
+        this._inspectorVisible = true;
+      }
+      if (this.els.inspectorFooter && this._inspectorFooterVisible) {
+        this.els.inspectorFooter.classList.add('hidden');
+        this._inspectorFooterVisible = false;
+      }
       if (html !== this.lastInspectorHtml) {
         this.lastInspectorHtml = html;
         this.els.inspectorBody.innerHTML = html;
@@ -553,14 +980,20 @@ export class HudController {
     const b = this.sim.getBuildingById(sel.id);
     if (!b) {
       this.uiState.selection = null;
-      this.els.inspector.classList.add('hidden');
+      if (this._inspectorVisible || !this.els.inspector.classList.contains('hidden')) {
+        this.els.inspector.classList.add('hidden');
+        this._inspectorVisible = false;
+      }
       this.lastInspectorHtml = '';
       return;
     }
 
     const def = BUILDINGS[b.type];
     const diag = this.sim.getBuildingDiagnosis(b);
-    this.els.inspector.classList.remove('hidden');
+    if (!this._inspectorVisible) {
+      this.els.inspector.classList.remove('hidden');
+      this._inspectorVisible = true;
+    }
 
     const gauge = (label, pct, colorClass = '') => `
       <div class="gauge-row">
@@ -571,7 +1004,9 @@ export class HudController {
 
     const blessTag =
       b.blessedTimer > 0
-        ? `<div class="bless-banner">${b.blessedBy === 'zeus' ? '⚡ Béni par Zeus' : '🦉 Béni par Athéna'} (${Math.ceil(b.blessedTimer)}s)</div>`
+        ? `<div class="bless-banner">${
+            b.blessedBy === 'zeus' ? `${UI_SVG.bolt} Béni par Zeus` : `${UI_SVG.owl} Béni par Athéna`
+          } (${Math.ceil(b.blessedTimer)}s)</div>`
         : '';
 
     let bodyHtml = '';
@@ -612,7 +1047,7 @@ export class HudController {
       if (def.isSanctuary) {
         const pct = b.marbleNeeded > 0 ? (b.marbleDelivered / b.marbleNeeded) * 100 : 100;
         stockRows = `<div><span>Marbre livré</span><strong>${b.marbleDelivered} / ${b.marbleNeeded}</strong></div>
-                     <div><span>Statut</span><strong>${b.completed ? 'Achevé ✨' : `${Math.round(pct)}%`}</strong></div>`;
+                     <div><span>Statut</span><strong>${b.completed ? 'Achevé' : `${Math.round(pct)}%`}</strong></div>`;
       } else if (def.isStorehouse && b.stocks) {
         const total = getStorehouseTotal(b);
         stockRows = `
@@ -636,6 +1071,16 @@ export class HudController {
           : '<span class="tier-badge">Chantier</span>'
         : '';
 
+      const oliveSynergyRows =
+        b.type === 'olive_press'
+          ? `
+          <div><span>Bonus Oliveraies</span><strong class="${(b.groveBonus || 0) > 0 ? 'text-olive' : ''}">+${Math.round((b.groveBonus || 0) * 100)} % (${b.nearbyGroveCount || 0}/3)</strong></div>
+          <div><span>Cadence huile</span><strong class="${(b.groveBonus || 0) > 0 ? 'text-olive' : ''}">×${(1 + (b.groveBonus || 0)).toFixed(2)}</strong></div>
+        `
+          : def.isOliveGrove
+            ? `<div><span>Synergie Pressoir</span><strong class="text-olive">+${Math.round((def.groveYieldBonus || 0.45) * 100)} % (r=${def.groveRadius || 4})</strong></div>`
+            : '';
+
       bodyHtml = `
         <div class="insp-title">${def.name} ${b.ruined ? '<span class="tier-badge badge-danger">En ruines</span>' : sanctBadge}</div>
         ${blessTag}
@@ -643,6 +1088,7 @@ export class HudController {
           ${def.workers > 0 ? `<div><span>Ouvriers</span><strong>${b.workersAssigned} / ${b.workersNeeded}</strong></div>` : ''}
           ${def.workers > 0 ? `<div><span>Rendement</span><strong>${Math.round(b.efficiency * 100)}%</strong></div>` : ''}
           ${def.workers > 0 ? `<div><span>Accès route</span><strong class="${!b.hasRoadAccess ? 'text-danger' : ''}">${roadStatus}</strong></div>` : ''}
+          ${oliveSynergyRows}
           ${stockRows}
           ${def.appeal ? `<div><span>Attrait</span><strong>${def.appeal > 0 ? '+' : ''}${def.appeal} (r=${def.appealRadius})</strong></div>` : ''}
         </div>
@@ -659,10 +1105,17 @@ export class HudController {
     }
 
     if (this.els.inspectorFooter && this.els.inspectorDemolishBtn) {
-      this.els.inspectorFooter.classList.remove('hidden');
-      this.els.inspectorDemolishBtn.textContent = b.ruined
+      if (!this._inspectorFooterVisible) {
+        this.els.inspectorFooter.classList.remove('hidden');
+        this._inspectorFooterVisible = true;
+      }
+      const nextLabel = b.ruined
         ? 'Déblayer les ruines (Gratuit)'
         : 'Démolir cet édifice';
+      if (this._inspectorDemolishLabel !== nextLabel) {
+        this._inspectorDemolishLabel = nextLabel;
+        this.els.inspectorDemolishBtn.textContent = nextLabel;
+      }
     }
   }
 }
