@@ -1,0 +1,10 @@
+{
+  "name": "Battle d'Aura",
+  "short_name": "Battle d'Aura",
+  "description": "Mini-jeu mobile-first de duels de charisme et d'aura farming.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121417",
+  "theme_color": "#121417"
+}

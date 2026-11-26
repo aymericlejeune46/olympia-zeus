@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Battle d'Aura — Duel de Charisme &amp; Aura Farming</title>
+  <meta name="description" content="Mini-jeu mobile-first inspiré des battles d'aura virales : enchaîne 6-7, Pose Piccolo, Boat Kid, SIUUU et Moscow Move sans jamais sourire pour dominer le cercle !" />
+  <meta name="theme-color" content="#121417" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@700;800&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar" id="topbar">
+      <div class="brand-mini" id="btn-home" role="button" tabindex="0" aria-label="Retour à l'accueil">
+        <span class="brand-mark">⚡</span>
+        <span class="brand-title">BATTLE D'AURA</span>
+      </div>
+      <div class="topbar-actions">
+        <div class="wallet-chip" id="wallet-chip" title="Portefeuille d'Aura">
+          <span class="wallet-icon">✦</span>
+          <span id="wallet-value">0</span>
+          <span class="wallet-unit">AURA</span>
+        </div>
+        <button class="icon-btn" id="btn-sound" aria-label="Activer ou couper le son" title="Son">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: HOME / LOBBY -->
+    <main class="screen screen-home active" id="screen-home">
+      <section class="hero-stage">
+        <canvas id="preview-canvas" class="preview-canvas" aria-label="Aperçu du personnage Battle d'Aura"></canvas>
+        <div class="hero-copy">
+          <h1>BATTLE D'AURA</h1>
+          <p class="hero-sub">Ne souris pas. Garde ton sang-froid. Farm ton aura devant tout le cercle.</p>
+        </div>
+      </section>
+
+      <section class="home-stats" aria-label="Statistiques">
+        <div class="stat-box">
+          <span class="stat-label">MEILLEUR SCORE</span>
+          <span class="stat-val" id="home-best-score">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">VICTOIRES</span>
+          <span class="stat-val" id="home-wins">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">RANG</span>
+          <span class="stat-val stat-rank" id="home-rank">NPC</span>
+        </div>
+      </section>
+
+      <section class="home-cta">
+        <button class="btn-primary" id="btn-play-tourney">
+          <span>ENTRER DANS LE CERCLE</span>
+          <span class="btn-arrow">→</span>
+        </button>
+        <div class="home-secondary-row">
+          <button class="btn-secondary" id="btn-open-deck">🎴 MON DECK &amp; STYLE</button>
+          <button class="btn-secondary" id="btn-open-rules">📖 LES CODES</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- SCREEN 2: RIVAL SELECT (TOURNOI) -->
+    <section class="screen screen-rivals" id="screen-rivals" aria-label="Sélection du rival">
+      <div class="screen-head">
+        <button class="back-btn" id="btn-rivals-back">← Accueil</button>
+        <h2>CHOISIS TON DUEL</h2>
+      </div>
+      <p class="screen-hint">Bats chaque rival pour débloquer le cercle suivant et gagner de l'Aura.</p>
+      <div class="rivals-list" id="rivals-list"></div>
+    </section>
+
+    <!-- SCREEN 3: DECK, MOVES & STYLE -->
+    <section class="screen screen-deck" id="screen-deck" aria-label="Personnalisation du deck et du style">
+      <div class="screen-head">
+        <button class="back-btn" id="btn-deck-back">← Accueil</button>
+        <h2>DECK &amp; STYLE</h2>
+      </div>
+
+      <div class="tabs-bar" role="tablist">
+        <button class="tab-btn active" data-tab="moves" role="tab" aria-selected="true">🎴 Moves (4)</button>
+        <button class="tab-btn" data-tab="style" role="tab" aria-selected="false">🧥 Style &amp; Aura</button>
+      </div>
+
+      <div class="dex-preview-card" id="dex-preview-card">
+        <canvas id="dex-canvas" class="dex-canvas" aria-label="Aperçu animé du move sélectionné"></canvas>
+        <div class="dex-preview-meta">
+          <div class="dex-preview-title" id="dex-preview-title">⚖️ Le 6-7</div>
+          <p class="dex-preview-ref" id="dex-preview-ref">Clique un move pour voir son animation et sa ref culturelle.</p>
+        </div>
+      </div>
+
+      <div class="tab-panel active" id="panel-moves">
+        <div class="active-deck-bar">
+          <div class="section-mini-label">TON DECK ACTIF (clique un slot puis un move)</div>
+          <div class="deck-slots" id="deck-slots"></div>
+        </div>
+        <div class="moves-catalog" id="moves-catalog"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-style">
+        <div class="section-mini-label">TENUE DANS LE CERCLE</div>
+        <div class="skins-grid" id="skins-grid"></div>
+        <div class="section-mini-label" style="margin-top: 14px;">COULEUR D'AURA</div>
+        <div class="aura-colors-row" id="aura-colors-row"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: RULES / CODES -->
+    <section class="screen screen-rules" id="screen-rules" aria-label="Règles des battles d'aura">
+      <div class="screen-head">
+        <button class="back-btn" id="btn-rules-back">← Accueil</button>
+        <h2>LES CODES DU CERCLE</h2>
+      </div>
+      <div class="rules-content">
+        <article class="rule-block">
+          <h3>1. Le Triangle de l'Aura</h3>
+          <p>Observe le move que prépare ton rival et place le bon contre :</p>
+          <div class="triangle-diagram">
+            <span>🎭 <strong>LA REF</strong> bat 🗿 <strong>SANG-FROID</strong></span>
+            <span>⚡ <strong>FLEX</strong> bat 🎭 <strong>LA REF</strong></span>
+            <span>🗿 <strong>SANG-FROID</strong> bat ⚡ <strong>FLEX</strong></span>
+          </div>
+        </article>
+        <article class="rule-block">
+          <h3>2. Tape sur le Beat (Timing)</h3>
+          <p>Dès que tu lances un move, un <strong>anneau doré</strong> se referme. Tape sur l'arène (ou appuie sur <kbd>Espace</kbd>) pile sur la cible pour décrocher <strong>AURA PARFAITE</strong> ! Si tu rates, c'est le <strong>MALAISE</strong> (-Aura).</p>
+        </article>
+        <article class="rule-block">
+          <h3>3. Zéro Spam &amp; Ne Souris Pas</h3>
+          <p>Répéter le même move fait baisser sa fraîcheur (<strong>SPAM CRINGE</strong>). Et pendant un <strong>Duel de Regard</strong>, maintiens le bouton pour rester de marbre face aux provocations de la foule !</p>
+        </article>
+        <article class="rule-block">
+          <h3>4. Éveil Main Character</h3>
+          <p>Remplis la jauge <strong>HYPE</strong> à 100% pour déclencher ton ultime et faire exploser les flashs des téléphones !</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- SCREEN 5: BATTLE ARENA -->
+    <section class="screen screen-battle" id="screen-battle" aria-label="Arène de Battle d'Aura">
+      <!-- Battle HUD -->
+      <div class="battle-hud">
+        <div class="hud-top-row">
+          <div class="hud-score player-score">
+            <span class="hud-tag">TOI</span>
+            <span class="hud-num" id="hud-player-aura">1 000</span>
+          </div>
+          <div class="hud-timer" id="hud-timer">45</div>
+          <div class="hud-score rival-score">
+            <span class="hud-tag" id="hud-rival-name">LÉO</span>
+            <span class="hud-num" id="hud-rival-aura">1 000</span>
+          </div>
+        </div>
+
+        <!-- Tug of war Aura Bar -->
+        <div class="tug-bar" aria-label="Dominance de la foule">
+          <div class="tug-fill" id="tug-fill" style="width: 50%"></div>
+          <div class="tug-marker" id="tug-marker" style="left: 50%">⚡</div>
+        </div>
+
+        <!-- Hype + Streak strip -->
+        <div class="hud-sub-row">
+          <div class="hype-wrap">
+            <span class="hype-label">HYPE</span>
+            <div class="hype-track">
+              <div class="hype-fill" id="hype-fill" style="width: 0%"></div>
+            </div>
+            <span class="hype-pct" id="hype-pct">0%</span>
+          </div>
+          <div class="streak-chip" id="streak-chip">🔥 x0</div>
+          <button class="quit-mini-btn" id="btn-quit-battle" title="Quitter le duel">✕</button>
+        </div>
+      </div>
+
+      <!-- Canvas Arena -->
+      <div class="arena-stage" id="arena-stage">
+        <canvas id="battle-canvas" class="battle-canvas"></canvas>
+        <div class="exchange-banner" id="exchange-banner" aria-live="polite"></div>
+        <div class="live-chat" id="live-chat" aria-hidden="true"></div>
+        <div class="tutorial-pill hidden" id="tutorial-pill">💡 Choisis une carte <strong>CONTRE</strong> puis tape sur le cercle !</div>
+        <div class="crowd-ticker" id="crowd-ticker"></div>
+      </div>
+
+      <!-- Battle Controls Dock -->
+      <div class="battle-controls" id="battle-controls">
+        <!-- Mode CHOOSE: Deck of 4 moves + Ultimate -->
+        <div class="controls-choose" id="controls-choose">
+          <div class="choose-meta">
+            <span class="triangle-mini">🎭 REF &gt; 🗿 FROID &gt; ⚡ FLEX &gt; 🎭</span>
+            <div class="choose-timer-track">
+              <div class="choose-timer-fill" id="choose-timer-fill" style="width: 100%"></div>
+            </div>
+          </div>
+          <div class="move-deck-grid" id="move-deck-grid"></div>
+          <button class="btn-ultimate" id="btn-ultimate" disabled>
+            <span>👑 ÉVEIL MAIN CHARACTER</span>
+            <span class="ult-status" id="ult-status">HYPE 0%</span>
+          </button>
+        </div>
+
+        <!-- Mode TIMING: Tap anywhere button -->
+        <div class="controls-timing hidden" id="controls-timing">
+          <button class="btn-tap-action" id="btn-tap-timing">
+            <span class="tap-main">TAPE PILE SUR LE CERCLE !</span>
+            <span class="tap-sub">Clique ici, sur l'arène ou appuie sur ESPACE</span>
+          </button>
+        </div>
+
+        <!-- Mode STARE_DOWN: Hold to keep straight face -->
+        <div class="controls-stare hidden" id="controls-stare">
+          <button class="btn-stare-hold" id="btn-stare-hold">
+            <span class="tap-main">🗿 MAINTIENS — NE SOURIS PAS !</span>
+            <span class="tap-sub">Reste appuyé (ou tiens ESPACE) jusqu'à la fin</span>
+          </button>
+        </div>
+
+        <!-- Mode RESOLVE / INTRO status -->
+        <div class="controls-wait hidden" id="controls-wait">
+          <div class="wait-pill" id="wait-pill">LE CERCLE S'ENFLAMME...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: RESULT / TIKTOK VERDICT -->
+    <section class="screen screen-result" id="screen-result" aria-label="Résultat de la battle">
+      <div class="result-card">
+        <div class="result-verdict" id="result-verdict">VICTOIRE !</div>
+        <div class="result-stars" id="result-stars">★★★</div>
+        <div class="result-score-big" id="result-score">+12 450 AURA</div>
+        <div class="result-rank-badge" id="result-rank">👑 Main Character</div>
+        <p class="result-rival-quote" id="result-rival-quote"></p>
+
+        <div class="result-breakdown" id="result-breakdown"></div>
+
+        <div class="result-actions">
+          <button class="btn-primary" id="btn-next-rival">RIVAL SUIVANT →</button>
+          <div class="result-secondary-row">
+            <button class="btn-secondary" id="btn-rematch">↻ Rejouer</button>
+            <button class="btn-secondary" id="btn-share-score">📋 Partager</button>
+            <button class="btn-secondary" id="btn-result-menu">Menu</button>
+          </div>
+        </div>
+        <div class="share-toast hidden" id="share-toast">Score copié pour TikTok / WhatsApp !</div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
