@@ -492,6 +492,10 @@ export class TerrainChunkCache {
     const treeMarginTop = 44 * zoom + 20;
     const treeMarginBottom = 106 * zoom + 20;
 
+    const isIncremental = this.chunks.size >= 4 && typeof document !== 'undefined';
+    let bakesThisFrame = 0;
+    const MAX_BAKES_PER_FRAME = 2;
+
     for (let cy = minCy; cy <= maxCy; cy++) {
       const worldY0 = cy * CHUNK_SIZE;
       const dy0 = Math.floor((worldY0 - camY) * zoom + halfH);
@@ -503,11 +507,16 @@ export class TerrainChunkCache {
         const key = chunkKey(cx, cy);
         let chunk = this.chunks.get(key);
         if (!chunk) {
+          if (isIncremental && bakesThisFrame >= MAX_BAKES_PER_FRAME) {
+            continue;
+          }
           chunk = this.bakeChunk(sim, cx, cy, null);
+          bakesThisFrame++;
           if (!chunk) continue;
         } else if (chunk.version !== sim.mapVersion || chunk.simRef !== sim) {
           if (isChunkAffectedByChanges(chunk, sim)) {
             chunk = this.bakeChunk(sim, cx, cy, chunk);
+            bakesThisFrame++;
             if (!chunk) continue;
           } else {
             chunk.version = sim.mapVersion;

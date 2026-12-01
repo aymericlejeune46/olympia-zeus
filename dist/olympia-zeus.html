@@ -77,9 +77,7 @@ body,
 
 /* Surface principale : verre obsidienne égéenne & liseré or antique */
 .marble-panel {
-  background: linear-gradient(180deg, rgba(18, 29, 45, 0.91) 0%, rgba(11, 19, 31, 0.93) 100%);
-  backdrop-filter: blur(14px) saturate(1.18);
-  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  background: linear-gradient(180deg, rgba(16, 26, 41, 0.95) 0%, rgba(10, 17, 28, 0.96) 100%);
   border: 1px solid var(--gold-border);
   box-shadow: var(--shadow-panel);
   border-radius: var(--radius-panel);
@@ -14721,6 +14719,10 @@ class TerrainChunkCache {
     const treeMarginTop = 44 * zoom + 20;
     const treeMarginBottom = 106 * zoom + 20;
 
+    const isIncremental = this.chunks.size >= 4 && typeof document !== 'undefined';
+    let bakesThisFrame = 0;
+    const MAX_BAKES_PER_FRAME = 2;
+
     for (let cy = minCy; cy <= maxCy; cy++) {
       const worldY0 = cy * CHUNK_SIZE;
       const dy0 = Math.floor((worldY0 - camY) * zoom + halfH);
@@ -14732,11 +14734,16 @@ class TerrainChunkCache {
         const key = chunkKey(cx, cy);
         let chunk = this.chunks.get(key);
         if (!chunk) {
+          if (isIncremental && bakesThisFrame >= MAX_BAKES_PER_FRAME) {
+            continue;
+          }
           chunk = this.bakeChunk(sim, cx, cy, null);
+          bakesThisFrame++;
           if (!chunk) continue;
         } else if (chunk.version !== sim.mapVersion || chunk.simRef !== sim) {
           if (isChunkAffectedByChanges(chunk, sim)) {
             chunk = this.bakeChunk(sim, cx, cy, chunk);
+            bakesThisFrame++;
             if (!chunk) continue;
           } else {
             chunk.version = sim.mapVersion;

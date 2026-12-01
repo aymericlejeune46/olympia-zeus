@@ -70,9 +70,7 @@ body,
 
 /* Surface principale : verre obsidienne égéenne & liseré or antique */
 .marble-panel {
-  background: linear-gradient(180deg, rgba(18, 29, 45, 0.91) 0%, rgba(11, 19, 31, 0.93) 100%);
-  backdrop-filter: blur(14px) saturate(1.18);
-  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  background: linear-gradient(180deg, rgba(16, 26, 41, 0.95) 0%, rgba(10, 17, 28, 0.96) 100%);
   border: 1px solid var(--gold-border);
   box-shadow: var(--shadow-panel);
   border-radius: var(--radius-panel);
