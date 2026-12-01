@@ -304,7 +304,7 @@ export const BUILDINGS = {
     priority: 1,
     wearable: true,
     patrolWalker: 'water_carrier',
-    patrolCooldown: 3.8,
+    patrolCooldown: 2.6,
     appeal: 2,
     appealRadius: 2,
     description: 'Envoie un porteur d’eau ravitailler les maisons le long des routes.',

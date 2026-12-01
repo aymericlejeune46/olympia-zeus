@@ -1687,8 +1687,8 @@ export class GameSimulation {
 
   updateHouse(house, dt) {
     if (house.level > 0 && house.inhabitants > 0) {
-      house.water = Math.max(0, house.water - 1.4 * dt);
-      const foodDecay = Math.min(1.65, 0.032 * house.inhabitants);
+      house.water = Math.max(0, house.water - 0.75 * dt);
+      const foodDecay = Math.min(1.05, 0.02 * house.inhabitants);
       house.food = Math.max(0, house.food - foodDecay * dt);
       if (house.level >= 3) {
         house.hygiene = Math.max(0, house.hygiene - 0.85 * dt);

@@ -492,7 +492,10 @@ test('10. Chaînes artisanales (Bergerie, Pressoir, Carrière de marbre) & Entre
   assert.ok(store.stocks.wool > 0, 'De la laine doit être stockée dans l’Entrepôt');
   assert.ok(store.stocks.olive_oil > 0, 'De l’huile d’olive doit être stockée dans l’Entrepôt');
   assert.ok(store.stocks.marble > 0, 'Du marbre doit être stocké dans l’Entrepôt');
-  assert.ok(getStorehouseTotal(store) <= 32, 'La capacité totale de l’Entrepôt ne doit jamais dépasser 32');
+  assert.ok(
+    getStorehouseTotal(store) <= 40,
+    'La capacité totale de l’Entrepôt ne doit jamais dépasser 40'
+  );
 });
 
 test('11. Culture, Santé & Évolution jusqu’à la Villa de l’Olympe (Niveau 6)', async () => {

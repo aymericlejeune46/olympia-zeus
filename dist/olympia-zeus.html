@@ -3081,7 +3081,7 @@ const BUILDINGS = {
     priority: 1,
     wearable: true,
     patrolWalker: 'water_carrier',
-    patrolCooldown: 3.8,
+    patrolCooldown: 2.6,
     appeal: 2,
     appealRadius: 2,
     description: 'Envoie un porteur d’eau ravitailler les maisons le long des routes.',
@@ -3271,8 +3271,8 @@ const WALKERS = {
     id: 'water_carrier',
     name: 'Porteur d’eau',
     mode: 'patrol',
-    speed: 2.15,
-    maxSteps: 28,
+    speed: 2.65,
+    maxSteps: 36,
     serviceRadius: 2,
     tunic: '#2374ab',
     trim: '#e7f4fb',
@@ -3282,8 +3282,8 @@ const WALKERS = {
     id: 'market_lady',
     name: 'Vendeuse d’Agora',
     mode: 'patrol',
-    speed: 2.45,
-    maxSteps: 36,
+    speed: 2.7,
+    maxSteps: 40,
     serviceRadius: 2,
     tunic: '#d9962b',
     trim: '#fff4d4',
@@ -6060,8 +6060,8 @@ class GameSimulation {
 
   updateHouse(house, dt) {
     if (house.level > 0 && house.inhabitants > 0) {
-      house.water = Math.max(0, house.water - 1.4 * dt);
-      const foodDecay = Math.min(1.65, 0.032 * house.inhabitants);
+      house.water = Math.max(0, house.water - 0.75 * dt);
+      const foodDecay = Math.min(1.05, 0.02 * house.inhabitants);
       house.food = Math.max(0, house.food - foodDecay * dt);
       if (house.level >= 3) {
         house.hygiene = Math.max(0, house.hygiene - 0.85 * dt);
