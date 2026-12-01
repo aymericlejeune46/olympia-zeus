@@ -42,8 +42,191 @@ export function getStaticBuildingCacheKey(b) {
   return STATIC_BUILDING_TYPES.has(b.type) ? b.type : null;
 }
 
+function drawMiniPerson(ctx, sx, sy, z, tunic, hair, phase, action = 'idle') {
+  const bob = Math.abs(Math.sin(phase * 2.2)) * 1.15 * z;
+  const lean = action === 'work' ? Math.sin(phase * 3.4) * 1.6 * z : 0;
+
+  // Ombre au sol
+  ctx.fillStyle = 'rgba(20, 30, 38, 0.28)';
+  ctx.beginPath();
+  ctx.arc(sx, sy + 0.6 * z, 2.3 * z, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tunique / corps
+  ctx.fillStyle = tunic;
+  ctx.fillRect(sx - 1.5 * z + lean * 0.35, sy - 5.2 * z - bob, 3.0 * z, 4.4 * z);
+
+  // Tête
+  ctx.fillStyle = '#ecc8a0';
+  ctx.beginPath();
+  ctx.arc(sx + lean * 0.5, sy - 6.6 * z - bob, 1.55 * z, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cheveux / coiffe
+  ctx.fillStyle = hair;
+  ctx.fillRect(sx - 1.4 * z + lean * 0.5, sy - 8.1 * z - bob, 2.8 * z, 1.15 * z);
+
+  // Bras / outil animé pour les travailleurs
+  if (action === 'work') {
+    const swing = Math.sin(phase * 3.8) * 3.2 * z;
+    ctx.strokeStyle = '#6c4926';
+    ctx.lineWidth = Math.max(0.8, 1.05 * z);
+    ctx.beginPath();
+    ctx.moveTo(sx + 1.1 * z + lean * 0.4, sy - 4.2 * z - bob);
+    ctx.lineTo(sx + 3.4 * z + swing * 0.5, sy - 2.6 * z + Math.abs(swing) * 0.35);
+    ctx.stroke();
+  } else if (action === 'fish') {
+    ctx.strokeStyle = '#7c552e';
+    ctx.lineWidth = Math.max(0.75, 0.95 * z);
+    ctx.beginPath();
+    ctx.moveTo(sx + 1.2 * z, sy - 4.0 * z - bob);
+    ctx.lineTo(sx + 6.4 * z, sy - 7.0 * z + Math.sin(phase * 1.8) * 1.2 * z);
+    ctx.stroke();
+  } else if (action === 'carry') {
+    ctx.fillStyle = '#d9b574';
+    ctx.fillRect(sx - 2.2 * z, sy - 4.8 * z - bob, 2.4 * z, 2.0 * z);
+  }
+}
+
+function drawBuildingLife(ctx, b, cam, animTime) {
+  const z = cam.zoom;
+  if (z < 0.58 || b.ruined) return;
+
+  const t = animTime || 0;
+  const seed = (b.id || 1) * 1.37;
+  const type = b.type;
+
+  if (type === 'common_house') {
+    if (!b.inhabitants || b.inhabitants <= 0) return;
+    const lv = b.level || 1;
+    // 1 habitant en Niv.1-2, 2 en Niv.3-4, 3 en Niv.5-6
+    const p1 = localToScreen(
+      b,
+      1.35 + Math.sin(t * 0.55 + seed) * 0.22,
+      1.42 + Math.cos(t * 0.48 + seed) * 0.16,
+      cam
+    );
+    drawMiniPerson(ctx, p1.sx, p1.sy, z, lv >= 5 ? '#f5efe2' : '#c8734b', '#3e2d20', t * 1.1 + seed, 'idle');
+    if (lv >= 3) {
+      const p2 = localToScreen(
+        b,
+        0.82 + Math.cos(t * 0.42 + seed * 1.7) * 0.18,
+        1.52 + Math.sin(t * 0.5 + seed) * 0.14,
+        cam
+      );
+      drawMiniPerson(ctx, p2.sx, p2.sy, z, lv >= 5 ? '#2f72a8' : '#d8a652', '#523b28', t * 0.9 + seed + 2.1, 'idle');
+    }
+    if (lv >= 5) {
+      const p3 = localToScreen(
+        b,
+        1.52 + Math.sin(t * 0.35 + seed * 2.3) * 0.14,
+        0.92 + Math.cos(t * 0.4 + seed) * 0.14,
+        cam
+      );
+      drawMiniPerson(ctx, p3.sx, p3.sy, z, '#9e3b4a', '#2e2218', t * 0.8 + seed + 4.0, 'idle');
+    }
+    return;
+  }
+
+  // Bâtiments actifs : ouvriers au travail
+  const hasWorkers =
+    type === 'olive_grove' ||
+    type === 'garden' ||
+    (type.startsWith('sanctuary_') && b.completed) ||
+    b.workersAssigned > 0 ||
+    b.efficiency > 0;
+  if (!hasWorkers) return;
+
+  if (type === 'wheat_farm') {
+    const f1 = localToScreen(b, 0.72 + Math.sin(t * 0.45 + seed) * 0.26, 2.05, cam);
+    const f2 = localToScreen(b, 2.12, 1.15 + Math.cos(t * 0.4 + seed) * 0.24, cam);
+    drawMiniPerson(ctx, f1.sx, f1.sy, z, '#d4a146', '#4a3522', t * 1.3 + seed, 'work');
+    drawMiniPerson(ctx, f2.sx, f2.sy, z, '#b97b3c', '#3b291a', t * 1.15 + seed + 1.8, 'work');
+  } else if (type === 'fishery') {
+    const f1 = localToScreen(b, 1.62, 1.52, cam);
+    const f2 = localToScreen(b, 0.85 + Math.sin(t * 0.5 + seed) * 0.16, 1.48, cam);
+    drawMiniPerson(ctx, f1.sx, f1.sy, z, '#2c76a3', '#3d2c1e', t * 1.0 + seed, 'fish');
+    drawMiniPerson(ctx, f2.sx, f2.sy, z, '#e3d9c3', '#523c28', t * 1.2 + seed + 1.5, 'carry');
+  } else if (type === 'hunting_lodge') {
+    const h1 = localToScreen(b, 1.48 + Math.sin(t * 0.48 + seed) * 0.15, 1.38, cam);
+    const h2 = localToScreen(b, 0.65, 1.58 + Math.cos(t * 0.42 + seed) * 0.12, cam);
+    drawMiniPerson(ctx, h1.sx, h1.sy, z, '#5a6e3f', '#3b2b1d', t * 1.2 + seed, 'work');
+    drawMiniPerson(ctx, h2.sx, h2.sy, z, '#7d5b38', '#4a3623', t * 0.95 + seed + 2.0, 'idle');
+  } else if (type === 'sheep_farm') {
+    const s1 = localToScreen(
+      b,
+      1.45 + Math.sin(t * 0.42 + seed) * 0.45,
+      1.65 + Math.cos(t * 0.36 + seed) * 0.32,
+      cam
+    );
+    drawMiniPerson(ctx, s1.sx, s1.sy, z, '#b8834d', '#3e2d20', t * 1.25 + seed, 'work');
+  } else if (type === 'olive_grove') {
+    const o1 = localToScreen(b, 0.95 + Math.sin(t * 0.4 + seed) * 0.25, 1.25, cam);
+    drawMiniPerson(ctx, o1.sx, o1.sy, z, '#7a944a', '#423020', t * 1.1 + seed, 'work');
+  } else if (type === 'olive_press') {
+    const ang = t * 1.1 + seed;
+    const p1 = localToScreen(b, 1.82 + Math.cos(ang) * 0.28, 1.72 + Math.sin(ang) * 0.28, cam);
+    const p2 = localToScreen(b, 1.15, 2.25 + Math.sin(t * 0.5 + seed) * 0.12, cam);
+    drawMiniPerson(ctx, p1.sx, p1.sy, z, '#6e8c42', '#3d2c1e', t * 1.5 + seed, 'work');
+    drawMiniPerson(ctx, p2.sx, p2.sy, z, '#d8c9a8', '#523b28', t * 1.1 + seed + 2.0, 'carry');
+  } else if (type === 'marble_quarry') {
+    const m1 = localToScreen(b, 1.42, 1.62, cam);
+    const m2 = localToScreen(b, 1.98, 1.48, cam);
+    drawMiniPerson(ctx, m1.sx, m1.sy + 4 * z, z, '#d9d2c3', '#3b2b1d', t * 1.8 + seed, 'work');
+    drawMiniPerson(ctx, m2.sx, m2.sy + 3 * z, z, '#c49b6c', '#4a3623', t * 1.6 + seed + 1.4, 'work');
+    // Poussière de burin
+    const spark = (Math.sin(t * 7.2 + seed) + 1) * 0.5;
+    if (spark > 0.65) {
+      ctx.fillStyle = 'rgba(255, 252, 240, 0.85)';
+      ctx.fillRect(m1.sx + 2.5 * z, m1.sy + 0.5 * z, 1.5 * z, 1.5 * z);
+    }
+  } else if (type === 'granary' || type === 'storehouse' || type === 'trading_post') {
+    const d1 = localToScreen(b, 1.2 + Math.sin(t * 0.6 + seed) * 0.45, 2.45, cam);
+    const d2 = localToScreen(b, 2.38, 1.35 + Math.cos(t * 0.52 + seed) * 0.35, cam);
+    drawMiniPerson(ctx, d1.sx, d1.sy, z, '#b88244', '#3e2d20', t * 1.5 + seed, 'carry');
+    drawMiniPerson(ctx, d2.sx, d2.sy, z, '#356c96', '#4a3522', t * 1.3 + seed + 1.7, 'idle');
+  } else if (type === 'agora_food' || type === 'agora_wool' || type === 'agora_oil') {
+    const merchantCol = type === 'agora_food' ? '#d9962b' : type === 'agora_wool' ? '#c96f60' : '#6f8f43';
+    const m = localToScreen(b, 1.05, 1.35, cam);
+    const c1 = localToScreen(b, 1.48 + Math.sin(t * 0.55 + seed) * 0.16, 1.62, cam);
+    drawMiniPerson(ctx, m.sx, m.sy, z, merchantCol, '#3e2d20', t * 0.9 + seed, 'idle');
+    drawMiniPerson(ctx, c1.sx, c1.sy, z, '#e8dfd0', '#543c28', t * 1.2 + seed + 2.2, 'carry');
+  } else if (type === 'fountain') {
+    const w1 = localToScreen(b, 1.45 + Math.sin(t * 0.4 + seed) * 0.14, 1.52, cam);
+    drawMiniPerson(ctx, w1.sx, w1.sy, z, '#3d86b8', '#453120', t * 0.95 + seed, 'carry');
+  } else if (type === 'college' || type === 'theater' || type === 'infirmary' || type === 'tax_office' || type === 'maintenance_office') {
+    const p1 = localToScreen(b, b.w * 0.5 + Math.sin(t * 0.5 + seed) * 0.25, b.h * 0.72, cam);
+    const col =
+      type === 'college'
+        ? '#384c82'
+        : type === 'theater'
+          ? '#822f5e'
+          : type === 'infirmary'
+            ? '#f4f0e6'
+            : type === 'tax_office'
+              ? '#7b3554'
+              : '#9a4f30';
+    drawMiniPerson(ctx, p1.sx, p1.sy, z, col, '#3e2d20', t * 1.1 + seed, 'idle');
+    if (type === 'college' || type === 'theater') {
+      const p2 = localToScreen(b, b.w * 0.34, b.h * 0.76, cam);
+      drawMiniPerson(ctx, p2.sx, p2.sy, z, '#e8dfd0', '#523c28', t * 0.8 + seed + 1.9, 'idle');
+    }
+  } else if (type === 'sanctuary_zeus' || type === 'sanctuary_athena') {
+    const p1 = localToScreen(b, b.w * 0.35, b.h * 0.88, cam);
+    const p2 = localToScreen(b, b.w * 0.65, b.h * 0.88, cam);
+    const robe = b.completed ? '#f8f4ea' : '#b8834d';
+    const act = b.completed ? 'idle' : 'work';
+    drawMiniPerson(ctx, p1.sx, p1.sy, z, robe, '#4a3522', t * 1.0 + seed, act);
+    drawMiniPerson(ctx, p2.sx, p2.sy, z, robe, '#3e2d20', t * 1.15 + seed + 1.6, act);
+  }
+}
+
 export function drawBuildingOverlays(ctx, b, cam, animTime, sim, centerPt = null) {
   if (b.ruined) return;
+
+  // Habitants & travailleurs animés dans les bâtiments actifs
+  drawBuildingLife(ctx, b, cam, animTime);
+
   const needBless = b.blessedTimer > 0;
   const needCrack = b.damage > 60;
   const needBadge =
