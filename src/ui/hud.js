@@ -783,31 +783,23 @@ export class HudController {
       card.className = `build-card${this.uiState.activeTool === def.id ? ' active' : ''}`;
       card.dataset.building = def.id;
 
-      const workerTag =
-        def.workers > 0
-          ? `<span class="build-chip" title="Ouvriers requis">${UI_SVG.worker}${def.workers}</span>`
-          : '';
-      const sizeTag = `<span class="build-chip">${def.w}×${def.h}</span>`;
-      const specialTag = def.marbleNeeded
-        ? `<span class="build-chip chip-marble">${def.marbleNeeded} Marbre</span>`
+      const sizeText = `${def.w}×${def.h}`;
+      const workerSuffix = def.workers > 0 ? ` · ${def.workers}` : '';
+      const specialDot = def.marbleNeeded
+        ? `<span class="tile-dot tile-dot-marble" title="${def.marbleNeeded} Marbre requis"></span>`
         : def.requiresFertileMin
-          ? `<span class="build-chip chip-req">Fertile</span>`
-          : def.requiresRockOrMarbleMin
-            ? `<span class="build-chip chip-marble">Roche</span>`
-            : '';
+          ? `<span class="tile-dot tile-dot-fertile" title="Vallée fertile requise"></span>`
+          : def.requiresCoastAdjacent
+            ? `<span class="tile-dot tile-dot-coast" title="Rivage requis"></span>`
+            : def.requiresRockOrMarbleMin
+              ? `<span class="tile-dot tile-dot-marble" title="Collines rocheuses requises"></span>`
+              : '';
 
       card.innerHTML = `
+        <span class="tile-size-badge" title="Emprise ${sizeText}${def.workers > 0 ? ` · ${def.workers} ouvriers` : ''}">${sizeText}${workerSuffix}${specialDot}</span>
+        <span class="tile-cost-badge build-cost">${def.cost} Dr</span>
         <div class="build-icon">${BUILDING_ICONS[def.id] || ''}</div>
-        <div class="build-meta">
-          <div class="build-head">
-            <span class="build-name">${def.name}</span>
-          </div>
-          <div class="build-tags">
-            <span class="build-cost">${def.cost} Dr</span>
-            ${workerTag}
-            ${specialTag || sizeTag}
-          </div>
-        </div>
+        <span class="build-name">${def.name}</span>
       `;
 
       card.addEventListener('click', () => this.setTool(def.id));
