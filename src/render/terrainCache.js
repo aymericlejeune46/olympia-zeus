@@ -523,20 +523,26 @@ export class TerrainChunkCache {
 
     const isIncremental = this.chunks.size >= 4 && typeof document !== 'undefined';
     let bakesThisFrame = 0;
-    const MAX_BAKES_PER_FRAME = 2;
+    const MAX_BAKES_PER_FRAME = 14;
+    const bakeStartMs = isIncremental && typeof performance !== 'undefined' ? performance.now() : 0;
 
     for (let cy = minCy; cy <= maxCy; cy++) {
       const worldY0 = cy * CHUNK_SIZE;
       const dy0 = Math.floor((worldY0 - camY) * zoom + halfH);
       const dy1 = Math.floor((worldY0 + CHUNK_SIZE - camY) * zoom + halfH);
-      const dh = dy1 - dy0;
+      const dh = dy1 - dy0 + 1;
       const rowIntersectsView = dy1 > 0 && dy0 < viewH;
 
       for (let cx = minCx; cx <= maxCx; cx++) {
         const key = chunkKey(cx, cy);
         let chunk = this.chunks.get(key);
         if (!chunk) {
-          if (isIncremental && bakesThisFrame >= MAX_BAKES_PER_FRAME) {
+          if (
+            isIncremental &&
+            bakesThisFrame >= 2 &&
+            (bakesThisFrame >= MAX_BAKES_PER_FRAME ||
+              (bakeStartMs > 0 && performance.now() - bakeStartMs >= 10))
+          ) {
             continue;
           }
           chunk = this.bakeChunk(sim, cx, cy, null);
@@ -561,7 +567,7 @@ export class TerrainChunkCache {
         const worldX0 = cx * CHUNK_SIZE;
         const dx0 = Math.floor((worldX0 - camX) * zoom + halfW);
         const dx1 = Math.floor((worldX0 + CHUNK_SIZE - camX) * zoom + halfW);
-        const dw = dx1 - dx0;
+        const dw = dx1 - dx0 + 1;
 
         if (rowIntersectsView && dx1 > 0 && dx0 < viewW && dw > 0 && dh > 0 && chunk.canvas) {
           ctx.drawImage(
