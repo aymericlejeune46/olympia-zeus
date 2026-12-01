@@ -327,6 +327,47 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.beginPath();
     ctx.arc(ax, ay - 2.2 * z, 1.0 * z, 0, Math.PI * 2);
     ctx.fill();
+  } else if (w.type === 'fish_carrier') {
+    // Panier en osier débordant de poissons argentés
+    const bx = pos.sx + side * 3.8 * z;
+    const by = bodyTop + 3.0 * z;
+    ctx.fillStyle = '#c49652';
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 2.7 * z, 1.7 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d4eaf4';
+    ctx.beginPath();
+    ctx.ellipse(bx - 0.4 * z, by - 1.0 * z, 1.9 * z, 0.85 * z, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4e849c';
+    ctx.beginPath();
+    ctx.ellipse(bx + 0.8 * z, by - 0.7 * z, 1.4 * z, 0.65 * z, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (w.type === 'hunter') {
+    // Carquois en cuir sur l'épaule arrière + arc de chasse / épieu en bois
+    const qx = pos.sx - side * 2.4 * z;
+    const qy = bodyTop + 1.4 * z;
+    ctx.strokeStyle = '#6b4222';
+    ctx.lineWidth = Math.max(1.1, 1.6 * z);
+    ctx.beginPath();
+    ctx.moveTo(qx, qy + 2.6 * z);
+    ctx.lineTo(qx - side * 1.4 * z, qy - 2.6 * z);
+    ctx.stroke();
+    // Arc de chasse courbé dans la main avant
+    const ax = pos.sx + side * 4.2 * z;
+    const ay = bodyTop + 2.6 * z;
+    ctx.strokeStyle = '#7c5228';
+    ctx.lineWidth = Math.max(0.95, 1.4 * z);
+    ctx.beginPath();
+    ctx.arc(ax - side * 1.6 * z, ay, 3.8 * z, side > 0 ? -1.1 : Math.PI - 1.1, side > 0 ? 1.1 : Math.PI + 1.1);
+    ctx.stroke();
+    // Corde de l'arc
+    ctx.strokeStyle = '#e6dcc4';
+    ctx.lineWidth = Math.max(0.45, 0.7 * z);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - 3.3 * z);
+    ctx.lineTo(ax, ay + 3.3 * z);
+    ctx.stroke();
   } else if (w.type === 'market_lady' || w.type === 'agora_buyer') {
     // Panier garni d'épis / provisions
     const bx = pos.sx + side * 3.8 * z;

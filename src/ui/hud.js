@@ -48,6 +48,8 @@ const BUILDING_ICONS = {
   roadblock: `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="22" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="4" y="14" width="24" height="4" fill="#b84a2d"/><circle cx="16" cy="16" r="3" fill="#e3bb62" stroke="#8c6420"/></svg>`,
   common_house: `<svg viewBox="0 0 32 32"><polygon points="16,5 28,15 4,15" fill="#c8603c" stroke="#8e391f"/><rect x="7" y="15" width="18" height="12" fill="#f6f1e5" stroke="#a39782"/><rect x="13" y="19" width="6" height="8" fill="#8c5a32"/></svg>`,
   wheat_farm: `<svg viewBox="0 0 32 32"><rect x="3" y="20" width="26" height="8" rx="2" fill="#749c3b"/><path d="M9 22 V9 M16 22 V7 M23 22 V10" stroke="#e5ba4c" stroke-width="2.6" stroke-linecap="round"/><path d="M9 12 l-3-2 M9 12 l3-2 M16 10 l-3-2 M16 10 l3-2 M23 13 l-3-2 M23 13 l3-2" stroke="#c5922b" stroke-width="1.6"/></svg>`,
+  fishery: `<svg viewBox="0 0 32 32"><rect x="3" y="20" width="26" height="8" rx="2" fill="#2b7ea8"/><path d="M4 18 H18 V22 H4 Z" fill="#c9a87a" stroke="#7c5b34" stroke-width="1.2"/><polygon points="6,11 16,11 14,18 8,18" fill="#c8603c" stroke="#8d391f"/><path d="M19 21 C22 18 26 18 28 21 C26 24 22 24 19 21 Z" fill="#d9eef7" stroke="#1e5675" stroke-width="1.1"/><polygon points="19,21 16,18.5 16,23.5" fill="#9bd0e8"/><circle cx="25.2" cy="20.4" r="0.9" fill="#17384d"/></svg>`,
+  hunting_lodge: `<svg viewBox="0 0 32 32"><rect x="3" y="21" width="26" height="7" rx="2" fill="#6b8a43"/><polygon points="15,6 26,15 4,15" fill="#9e5a34" stroke="#61331a"/><rect x="7" y="15" width="16" height="10" fill="#d6c5a7" stroke="#7c6343"/><rect x="13" y="18" width="4" height="7" fill="#5e3e22"/><path d="M23 11 L27 24 M23 11 L21 14 M23 11 L26 13" stroke="#e5c882" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   granary: `<svg viewBox="0 0 32 32"><polygon points="16,4 29,14 3,14" fill="#c8603c" stroke="#8d391f"/><rect x="6" y="14" width="20" height="13" fill="#f3ecdc" stroke="#a2957f"/><path d="M12 27 V19 A4 4 0 0 1 20 19 V27 Z" fill="#8c5a32"/><circle cx="16" cy="24" r="2.2" fill="#e5ba4c"/></svg>`,
   agora_food: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#c8603c"/><line x1="11" y1="7" x2="10" y2="14" stroke="#fbf7ee" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#fbf7ee" stroke-width="3"/><circle cx="12" cy="22" r="2.6" fill="#e5ba4c"/><circle cx="20" cy="22" r="2.6" fill="#e5ba4c"/></svg>`,
   agora_wool: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#c86f60"/><line x1="11" y1="7" x2="10" y2="14" stroke="#fbf7ee" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#fbf7ee" stroke-width="3"/><circle cx="12" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/><circle cx="20" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/></svg>`,
@@ -80,16 +82,18 @@ function getProductionChainHint(def) {
   }
   if (def.produces) {
     const resName = RESOURCE_LABELS[def.produces] || def.produces;
-    const dest = def.produces === 'wheat' ? 'Grenier' : 'Entrepôt';
+    const isFood = def.produces === 'wheat' || def.produces === 'fish' || def.produces === 'game';
+    const dest = isFood ? 'Grenier' : 'Entrepôt';
     return `Chaîne : Produit ${resName} (×${def.batchSize || 4}) → ${dest}`;
   }
   if (def.isAgora && def.agoraResource) {
-    const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
-    const src = def.agoraResource === 'wheat' ? 'Grenier' : 'Entrepôt';
+    const isFood = def.agoraResource === 'wheat';
+    const resName = isFood ? 'Vivres (Blé, Poisson, Gibier)' : (RESOURCE_LABELS[def.agoraResource] || def.agoraResource);
+    const src = isFood ? 'Grenier' : 'Entrepôt';
     return `Chaîne : ${src} → Distribue ${resName} aux Maisons`;
   }
   if (def.id === 'granary') {
-    return `Logistique : Stocke le Blé (${def.storageCap}) → approvisionne les Agoras`;
+    return `Logistique : Stocke Blé, Poisson & Gibier (${def.storageCap}) → approvisionne les Agoras`;
   }
   if (def.isStorehouse) {
     return `Logistique : Stocke Laine, Huile & Marbre (${def.storageCap}) → Agoras & Sanctuaires`;
@@ -110,6 +114,12 @@ function getProductionChainHint(def) {
 function getTerrainRequirementHint(def) {
   if (def.requiresFertileMin) {
     return `Terrain requis : Vallée fertile (≥ ${def.requiresFertileMin} tuiles)`;
+  }
+  if (def.requiresCoastAdjacent) {
+    return 'Terrain requis : Rivage / bord de mer adjacent (+35 % près des bancs de poissons)';
+  }
+  if (def.requiresGameOrTreesNearby) {
+    return 'Terrain requis : Forêt ou gibier à ≤ 5 tuiles (+35 % près du gibier)';
   }
   if (def.requiresRockOrMarbleMin) {
     return `Terrain requis : Collines de marbre / roche (≥ ${def.requiresRockOrMarbleMin} tuiles)`;
@@ -164,6 +174,8 @@ export class HudController {
       population: document.getElementById('hud-population'),
       workforce: document.getElementById('hud-workforce'),
       workforceBox: document.getElementById('hud-workforce-box'),
+      unemployed: document.getElementById('hud-unemployed'),
+      foodChip: document.getElementById('hud-food-chip'),
       wheat: document.getElementById('hud-wheat'),
       wool: document.getElementById('hud-wool'),
       oil: document.getElementById('hud-oil'),
@@ -297,8 +309,8 @@ export class HudController {
       });
     }
 
-    if (this.els.saveBtn) this.els.saveBtn.addEventListener('click', () => this.onSaveGame());
-    if (this.els.loadBtn) this.els.loadBtn.addEventListener('click', () => this.onLoadGame());
+    if (this.els.saveBtn) this.els.saveBtn.addEventListener('click', (ev) => this.onSaveGame(ev));
+    if (this.els.loadBtn) this.els.loadBtn.addEventListener('click', (ev) => this.onLoadGame(ev));
     if (this.els.newBtn) this.els.newBtn.addEventListener('click', () => this.onNewGame());
     if (this.els.muteBtn) {
       this.els.muteBtn.addEventListener('click', () => {
@@ -856,7 +868,27 @@ export class HudController {
     this._setText('wf', this.els.workforce, `${s.workersEmployed} / ${s.workersNeeded}`);
     this._setClass('wfAlert', this.els.workforceBox, 'alert', s.workersNeeded > s.workforce);
 
-    this._setText('wheat', this.els.wheat, `${s.wheatInGranaries}`);
+    if (this.els.unemployed) {
+      const unemp =
+        typeof s.unemployed === 'number'
+          ? s.unemployed
+          : Math.max(0, (s.workforce || 0) - (s.workersEmployed || 0));
+      this._setClass('unempHidden', this.els.unemployed, 'hidden', unemp <= 0);
+      if (unemp > 0) {
+        this._setText('unempText', this.els.unemployed, `${unemp} chôm.`);
+      }
+    }
+
+    const foodTotal =
+      typeof s.foodInGranaries === 'number' ? s.foodInGranaries : s.wheatInGranaries;
+    this._setText('wheat', this.els.wheat, `${foodTotal}`);
+    if (this.els.foodChip) {
+      const foodTitle = `Vivres en Greniers : Blé ${s.wheatInGranaries || 0} · Poisson ${s.fishInGranaries || 0} · Gibier ${s.gameInGranaries || 0}`;
+      if (this._cache.foodTitle !== foodTitle) {
+        this._cache.foodTitle = foodTitle;
+        this.els.foodChip.title = foodTitle;
+      }
+    }
     this._setText('wool', this.els.wool, `${s.woolInStorehouses}`);
     this._setText('oil', this.els.oil, `${s.oilInStorehouses}`);
     this._setText('marble', this.els.marble, `${s.marbleInStorehouses}`);

@@ -278,6 +278,23 @@ body,
   color: #ff8e72;
 }
 
+.unemployed-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: #f4d078;
+  background: rgba(217, 178, 99, 0.18);
+  border: 1px solid rgba(217, 178, 99, 0.36);
+  white-space: nowrap;
+}
+
+.unemployed-tag.hidden {
+  display: none;
+}
+
 .stocks-pill {
   gap: 9px;
   padding: 0 9px;

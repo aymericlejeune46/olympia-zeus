@@ -54,24 +54,93 @@ function bootstrap() {
     }
   }
 
-  function handleSave() {
+  function persistSaveToStorage() {
     try {
       const payload = JSON.stringify(sim.serialize());
       window.localStorage.setItem(SAVE_KEY, payload);
-      sim.pushNotification('success', 'Cité sauvegardée localement avec succès.');
-      audio.playCoin();
-      if (hud) hud.refresh();
+      return payload;
     } catch (_) {
-      sim.pushNotification('danger', 'Impossible de sauvegarder dans ce navigateur.');
-      if (hud) hud.refresh();
+      return null;
     }
   }
 
-  function handleLoad() {
+  function exportSaveFile(payload) {
+    try {
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'olympia-zeus-save.json';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function importSaveFile() {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.style.display = 'none';
+    picker.addEventListener('change', () => {
+      const file = picker.files && picker.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const restored = GameSimulation.deserialize(parsed, {
+            onEvent: (name) => audio.handleSimEvent(name),
+          });
+          swapSimulation(restored);
+          if (input) input.centerCamera();
+          persistSaveToStorage();
+          sim.pushNotification('success', 'Sauvegarde importée depuis votre fichier JSON.');
+          audio.playUpgrade();
+          if (hud) hud.refresh();
+        } catch (_) {
+          sim.pushNotification('danger', 'Fichier de sauvegarde JSON invalide ou corrompu.');
+          if (hud) hud.refresh();
+        }
+      };
+      reader.readAsText(file);
+    });
+    document.body.appendChild(picker);
+    picker.click();
+    setTimeout(() => picker.remove(), 1000);
+  }
+
+  function handleSave(ev) {
+    const payload = persistSaveToStorage();
+    if (!payload) {
+      sim.pushNotification('danger', 'Impossible de sauvegarder dans ce navigateur.');
+      if (hud) hud.refresh();
+      return;
+    }
+    if (ev && ev.shiftKey) {
+      exportSaveFile(payload);
+      sim.pushNotification('success', 'Cité sauvegardée et exportée en fichier JSON.');
+    } else {
+      sim.pushNotification('success', 'Cité sauvegardée (Maj+Clic pour exporter en fichier .json).');
+    }
+    audio.playCoin();
+    if (hud) hud.refresh();
+  }
+
+  function handleLoad(ev) {
+    if (ev && ev.shiftKey) {
+      importSaveFile();
+      return;
+    }
     try {
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (!raw) {
-        sim.pushNotification('info', 'Aucune sauvegarde trouvée.');
+        sim.pushNotification('info', 'Aucune sauvegarde locale (Maj+Clic pour importer un .json).');
         if (hud) hud.refresh();
         return;
       }
@@ -79,6 +148,7 @@ function bootstrap() {
         onEvent: (name) => audio.handleSimEvent(name),
       });
       swapSimulation(restored);
+      if (input) input.centerCamera();
       audio.playUpgrade();
     } catch (_) {
       sim.pushNotification('danger', 'Sauvegarde corrompue ou incompatible.');
@@ -93,6 +163,11 @@ function bootstrap() {
       !window.confirm('Fonder une nouvelle cité d’Olympia ? La progression non sauvegardée sera perdue.')
     ) {
       return;
+    }
+    try {
+      window.localStorage.removeItem(SAVE_KEY);
+    } catch (_) {
+      // ignore storage errors
     }
     const fresh = new GameSimulation({
       seed: DEFAULT_SEED,
@@ -221,6 +296,20 @@ function bootstrap() {
     onZoomReset: () => input.setZoom(1.0),
   });
 
+  // Reprise automatique de la dernière sauvegarde locale si présente
+  try {
+    const savedRaw = window.localStorage.getItem(SAVE_KEY);
+    if (savedRaw) {
+      const restored = GameSimulation.deserialize(JSON.parse(savedRaw), {
+        onEvent: (name) => audio.handleSimEvent(name),
+      });
+      swapSimulation(restored);
+      sim.pushNotification('info', 'Partie reprise automatiquement depuis votre dernière sauvegarde.');
+    }
+  } catch (_) {
+    // Ignore corrupted/incompatible legacy storage silently on auto-resume
+  }
+
   renderer.resize();
   let needsInitialCenter = renderer.width <= 10 || renderer.height <= 10;
   input.centerCamera();
@@ -237,10 +326,21 @@ function bootstrap() {
     new ResizeObserver(handleResize).observe(canvas);
   }
 
+  const autoSaveIfActive = () => {
+    if (sim && sim.buildings && sim.buildings.length > 0) {
+      persistSaveToStorage();
+    }
+  };
+  window.addEventListener('beforeunload', autoSaveIfActive);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') autoSaveIfActive();
+  });
+
   let lastTs = performance.now();
   let animTime = 0;
   let hudAccum = 0;
   let minimapAccum = 0;
+  let autoSaveAccum = 0;
 
   function frame(ts) {
     const rawDt = Math.max(0, (ts - lastTs) / 1000);
@@ -256,6 +356,11 @@ function bootstrap() {
       const stepDt = totalSimDt / subSteps;
       for (let i = 0; i < subSteps; i++) {
         sim.step(stepDt);
+      }
+      autoSaveAccum += clampedDt;
+      if (autoSaveAccum >= 30) {
+        autoSaveAccum = 0;
+        autoSaveIfActive();
       }
     }
 

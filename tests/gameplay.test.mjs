@@ -34,20 +34,20 @@ test('G1. Anti-engorgement Entrepôt (4 quais) : Laine + Marbre ne bloquent JAMA
   const store = sim.placeBuilding('storehouse', 12, ey + 1).building;
   assert.ok(store);
 
-  // Vérifications unitaires de la formule 4 quais (8 garanties/ressource + 8 partagées = 32)
-  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.WOOL), 16);
-  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL), 16);
-  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.MARBLE), 16);
+  // Vérifications unitaires de la formule 4 quais (10 garanties/ressource + 10 partagées = 40)
+  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.WOOL), 20);
+  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL), 20);
+  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.MARBLE), 20);
 
-  // Simuler un entrepôt saturé de Laine (16) et de Marbre (8) -> 24/32
-  store.stocks.wool = 16;
-  store.stocks.marble = 8;
+  // Simuler un entrepôt saturé de Laine (20) et de Marbre (10) -> 30/40
+  store.stocks.wool = 20;
+  store.stocks.marble = 10;
   assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.WOOL), 0, 'Laine ne doit pas empiéter sur le quai réservé à l’Huile');
   assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.MARBLE), 0, 'Marbre ne doit pas empiéter sur le quai réservé à l’Huile');
   assert.equal(
     getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL),
     STOREHOUSE_BAY_RESERVE,
-    'L’Huile d’olive doit conserver 8 places garanties'
+    'L’Huile d’olive doit conserver 10 places garanties'
   );
 
   // Construire Bergerie + Pressoir alors que Laine + Marbre occupent déjà 24/32
@@ -63,7 +63,7 @@ test('G1. Anti-engorgement Entrepôt (4 quais) : Laine + Marbre ne bloquent JAMA
     store.stocks.olive_oil >= 8,
     `Le Pressoir doit pouvoir livrer ses 8 unités d’Huile malgré la Laine/Marbre (obtenu: ${store.stocks.olive_oil})`
   );
-  assert.equal(getStorehouseTotal(store), 32, 'Les 32 places de l’Entrepôt doivent être 100 % exploitées sans famine');
+  assert.equal(getStorehouseTotal(store), BUILDINGS.storehouse.storageCap, 'Les 40 places de l’Entrepôt doivent être 100 % exploitées sans famine');
 });
 
 test('G2. Oliveraies (olive_grove) : synergie de rendement (+45 %/oliveraie, max +150 %) et diagnostics clairs', () => {
@@ -178,7 +178,7 @@ test('G3. Conservation stricte des ressources : agora_buyer ne détruit jamais l
     initialTotalOil,
     `Aucune goutte d’huile ne doit disparaître lors du ravitaillement d’Agora (initial=${initialTotalOil}, final=${finalTotalOil})`
   );
-  assert.equal(agoraOil.stock + inWalkers, 12, 'L’étal doit avoir atteint sa capacité de 12 sans perte');
+  assert.equal(agoraOil.stock + inWalkers, BUILDINGS.agora_oil.storageCap, 'L’étal doit avoir atteint sa capacité sans perte');
 });
 
 test('G4. Commerce Hellénique : tourniquet équitable (pas de famine), protection Entrepôt à l’import & bilan mensuel', () => {
@@ -214,7 +214,7 @@ test('G4. Commerce Hellénique : tourniquet équitable (pas de famine), protecti
   // Import de Laine ne doit pas saturer le quai réservé à l'Huile ni au Marbre
   sim.setTradeOrder(RESOURCE.WOOL, 'import');
   sim.setTradeOrder(RESOURCE.OLIVE_OIL, 'none');
-  store.stocks.wool = 14;
+  store.stocks.wool = 18;
   store.stocks.olive_oil = 0;
   store.stocks.marble = 0;
   const accumBefore = sim.monthTaxesAccum;
@@ -225,8 +225,8 @@ test('G4. Commerce Hellénique : tourniquet équitable (pas de famine), protecti
     price: 16,
     cityName: 'Corinthe',
   });
-  assert.equal(store.stocks.wool, 16, 'L’import de Laine doit s’arrêter à 16 (laissant 8 pour l’Huile et 8 pour le Marbre)');
-  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL), 8);
+  assert.equal(store.stocks.wool, 20, 'L’import de Laine doit s’arrêter à 20 (laissant 10 pour l’Huile et 10 pour le Marbre)');
+  assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL), 10);
   assert.equal(sim.monthTaxesAccum, accumBefore - 32, 'Le coût d’import doit être déduit du flux mensuel (lastMonthNet)');
 });
 
@@ -560,8 +560,8 @@ test('G13. Clamp du chargement livreur à l’espace cible & sauvegarde sans per
   const store = sim.placeBuilding('storehouse', 18, ey + 1).building;
   assert.ok(press && store);
 
-  // Ne laisser exactement que 2 places libres pour l'huile dans l'entrepôt (wool=16, marble=8, olive_oil=6 -> 30/32, free oil = 2)
-  store.stocks = { wool: 16, olive_oil: 6, marble: 8 };
+  // Ne laisser exactement que 2 places libres pour l'huile dans l'entrepôt (wool=20, marble=10, olive_oil=8 -> 38/40, free oil = 2)
+  store.stocks = { wool: 20, olive_oil: 8, marble: 10 };
   assert.equal(getStorehouseFreeSpaceFor(store, RESOURCE.OLIVE_OIL), 2);
 
   press.stock = 8;
@@ -708,8 +708,8 @@ test('G18. Diagnostics propres : Blé plein ne ment pas sur l’export, Agora en
 
   // 1) Ferme de blé reliée à un Grenier plein -> ne doit PAS conseiller d'exporter le Blé
   let farmPos = null;
-  for (let y = ey + 5; y <= ey + 20 && !farmPos; y++) {
-    for (let x = 14; x <= 30 && !farmPos; x++) {
+  for (let y = ey + 5; y <= ey + 45 && !farmPos; y++) {
+    for (let x = 14; x <= 65 && !farmPos; x++) {
       if (sim.canPlaceBuilding('wheat_farm', x, y).ok) farmPos = { gx: x, gy: y };
     }
   }
@@ -718,6 +718,7 @@ test('G18. Diagnostics propres : Blé plein ne ment pas sur l’export, Agora en
   sim.placeRoadLine(buildRoadLPath({ gx: farmPos.gx + 1, gy: ey }, { gx: farmPos.gx + 1, gy: farmPos.gy - 1 }));
   const farm = sim.placeBuilding('wheat_farm', farmPos.gx, farmPos.gy).building;
   const granary = sim.placeBuilding('granary', 6, ey + 1).building;
+  granary.stocks.wheat = BUILDINGS.granary.storageCap;
   granary.stock = BUILDINGS.granary.storageCap;
   farm.stock = 8;
   sim.updateWorkforce();
@@ -740,4 +741,242 @@ test('G18. Diagnostics propres : Blé plein ne ment pas sur l’export, Agora en
   sim.updateWorkforce();
   const postDiag = sim.getBuildingDiagnosis(post);
   assert.equal(postDiag.includes('⛵'), false, 'Aucun emoji brut ⛵ dans getBuildingDiagnosis');
+});
+
+test('G19. Carte 160×160 : bancs de poissons (hasFish) & hardes de gibier (hasGame) déterministes', () => {
+  const simA = new GameSimulation({ seed: DEFAULT_SEED });
+  const simB = new GameSimulation({ seed: DEFAULT_SEED });
+  assert.equal(simA.width, 160);
+  assert.equal(simA.height, 160);
+
+  const fishTilesA = simA.tiles.filter((t) => t.hasFish);
+  const gameTilesA = simA.tiles.filter((t) => t.hasGame);
+  const fishTilesB = simB.tiles.filter((t) => t.hasFish);
+  const gameTilesB = simB.tiles.filter((t) => t.hasGame);
+
+  assert.ok(fishTilesA.length >= 16 && fishTilesA.length <= 28, `Attendu ~18-25 bancs de poissons, obtenu ${fishTilesA.length}`);
+  assert.ok(gameTilesA.length >= 16 && gameTilesA.length <= 28, `Attendu ~18-25 hardes de gibier, obtenu ${gameTilesA.length}`);
+  assert.deepEqual(
+    fishTilesA.map((t) => [t.gx, t.gy]),
+    fishTilesB.map((t) => [t.gx, t.gy]),
+    'Les bancs de poissons doivent être 100 % déterministes'
+  );
+  assert.deepEqual(
+    gameTilesA.map((t) => [t.gx, t.gy]),
+    gameTilesB.map((t) => [t.gx, t.gy]),
+    'Les hardes de gibier doivent être 100 % déterministes'
+  );
+  for (const ft of fishTilesA) {
+    assert.ok(ft.terrain === TERRAIN.COAST || ft.terrain === TERRAIN.WATER);
+  }
+  for (const gt of gameTilesA) {
+    assert.equal(gt.terrain, TERRAIN.GRASS);
+  }
+});
+
+test('G20. Pêche (fishery) & Chasse (hunting_lodge) : règles de placement, production, livraison au Grenier & Agora', () => {
+  const sim = new GameSimulation({ seed: DEFAULT_SEED });
+  const ey = sim.entryTile.gy;
+  sim.drachmae = 12000;
+
+  // Refus en pleine plaine dégagée
+  const badFish = sim.canPlaceBuilding('fishery', 10, ey - 3);
+  assert.equal(badFish.ok, false);
+  assert.equal(badFish.reason, 'Bord de mer ou rivage adjacent requis');
+
+  const badHunt = sim.canPlaceBuilding('hunting_lodge', 10, ey - 3);
+  assert.equal(badHunt.ok, false);
+  assert.equal(badHunt.reason, 'Forêt ou gibier requis à proximité (≤ 5 tuiles)');
+
+  // Trouver un emplacement valide de fishery près d'un banc de poissons et un hunting_lodge près d'une harde
+  let fishPos = null;
+  for (const ft of sim.tiles) {
+    if (!ft.hasFish) continue;
+    for (let dy = -3; dy <= 3 && !fishPos; dy++) {
+      for (let dx = -3; dx <= 3 && !fishPos; dx++) {
+        const gx = ft.gx + dx;
+        const gy = ft.gy + dy;
+        if (sim.canPlaceBuilding('fishery', gx, gy).ok) {
+          fishPos = { gx, gy };
+        }
+      }
+    }
+    if (fishPos) break;
+  }
+  assert.ok(fishPos, 'Un emplacement valide de Quai de pêche près d’un banc de poissons doit exister');
+
+  let huntPos = null;
+  for (const gt of sim.tiles) {
+    if (!gt.hasGame) continue;
+    for (let dy = -3; dy <= 3 && !huntPos; dy++) {
+      for (let dx = -3; dx <= 3 && !huntPos; dx++) {
+        const gx = gt.gx + dx;
+        const gy = gt.gy + dy;
+        if (gx < 6 || gx > sim.width - 14 || gy < 6 || gy > sim.height - 8) continue;
+        if (sim.canPlaceBuilding('hunting_lodge', gx, gy).ok) {
+          huntPos = { gx, gy };
+        }
+      }
+    }
+    if (huntPos) break;
+  }
+  assert.ok(huntPos, 'Un emplacement valide de Pavillon de chasse près d’une harde doit exister');
+
+  // Construire un petit village autour du Pavillon de chasse avec un Grenier et une Agora
+  const granaryX = Math.max(2, Math.min(sim.width - 5, huntPos.gx + 3));
+  const granaryY = Math.max(2, Math.min(sim.height - 5, huntPos.gy));
+  // Dégager si besoin pour le test
+  for (let y = huntPos.gy - 4; y <= huntPos.gy + 6; y++) {
+    for (let x = huntPos.gx - 4; x <= huntPos.gx + 10; x++) {
+      const t = sim.getTile(x, y);
+      if (t && (t.terrain === TERRAIN.ROCK || t.terrain === TERRAIN.MARBLE || t.terrain === TERRAIN.WATER || t.terrain === TERRAIN.COAST)) {
+        t.terrain = TERRAIN.GRASS;
+      }
+    }
+  }
+
+  const roadY = huntPos.gy - 1;
+  sim.placeRoadLine(buildRoadLPath({ gx: huntPos.gx - 2, gy: roadY }, { gx: huntPos.gx + 8, gy: roadY }));
+
+  const house = sim.placeBuilding('common_house', huntPos.gx - 2, roadY - 2).building;
+  house.level = 3;
+  house.inhabitants = 26;
+  house.water = 100;
+  house.food = 10;
+
+  const lodge = sim.placeBuilding('hunting_lodge', huntPos.gx, huntPos.gy).building;
+  const granary = sim.placeBuilding('granary', granaryX, granaryY).building;
+  const agora = sim.placeBuilding('agora_food', granaryX + 3, granaryY).building;
+  assert.ok(lodge && granary && agora);
+  assert.equal(lodge.resourceBonus, 0.35, 'Le Pavillon de chasse près d’une harde doit avoir +35 % de bonus');
+
+  // Placer aussi la fishery pour vérifier son bonus
+  const fishery = sim.placeBuilding('fishery', fishPos.gx, fishPos.gy).building;
+  assert.ok(fishery);
+  assert.equal(fishery.resourceBonus, 0.35, 'Le Quai de pêche près d’un banc de poissons doit avoir +35 % de bonus');
+
+  // Simuler pour que le chasseur livre du gibier au Grenier et que l'Agora nourrisse la maison
+  for (let i = 0; i < 240; i++) {
+    sim.step(0.25);
+  }
+  assert.ok(sim.stats.totalGameProduced > 0, 'Le Pavillon de chasse doit produire du gibier');
+  assert.ok(house.food > 20, `L’Agora (Nourriture) doit nourrir la maison avec du gibier (food=${house.food})`);
+});
+
+test('G21. Statistiques : stats.unemployed exact', () => {
+  const sim = new GameSimulation({ seed: DEFAULT_SEED });
+  const ey = sim.entryTile.gy;
+  sim.placeRoadLine(buildRoadLPath({ gx: 8, gy: ey }, { gx: 20, gy: ey }));
+  const h = sim.placeBuilding('common_house', 6, ey - 2).building;
+  h.level = 4;
+  h.inhabitants = 38; // workforce = floor(38 * 0.65) = 24
+  sim.placeBuilding('fountain', 10, ey - 2); // 4 workers
+  sim.updateWorkforce();
+
+  assert.equal(sim.stats.workforce, 24);
+  assert.equal(sim.stats.workersEmployed, 4);
+  assert.equal(sim.stats.unemployed, 20);
+});
+
+test('G22. Stress-test consommation & transport : 10 maisons Niv. 4–6 nourries par 1 Agora + Grenier à 30 tuiles', () => {
+  const sim = new GameSimulation({ seed: DEFAULT_SEED });
+  const ey = sim.entryTile.gy;
+  sim.drachmae = 20000;
+
+  // Longue route vers le Grenier distant (30 tuiles) + boucle de quartier classique Zeus
+  sim.placeRoadLine(buildRoadLPath({ gx: 4, gy: ey }, { gx: 48, gy: ey }));
+  sim.placeRoadLine(buildRoadLPath({ gx: 7, gy: ey - 3 }, { gx: 15, gy: ey - 3 }));
+  sim.placeRoadLine(buildRoadLPath({ gx: 7, gy: ey - 3 }, { gx: 7, gy: ey }));
+  sim.placeRoadLine(buildRoadLPath({ gx: 15, gy: ey - 3 }, { gx: 15, gy: ey }));
+  // Barrages routiers à x=6 et x=16 pour confiner la vendeuse d'Agora dans la boucle des 10 maisons
+  assert.equal(sim.placeBuilding('roadblock', 6, ey).ok, true);
+  assert.equal(sim.placeBuilding('roadblock', 16, ey).ok, true);
+
+  // 10 maisons Niv. 4–5 (5 au nord de la boucle, 5 au sud)
+  const houses = [];
+  const xs = [7, 9, 11, 13, 15];
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i];
+    const hn = sim.placeBuilding('common_house', x, ey - 5).building;
+    const hs = sim.placeBuilding('common_house', x, ey + 1).building;
+    for (const h of [hn, hs]) {
+      h.level = i < 4 ? 4 : 5;
+      h.inhabitants = h.level === 4 ? 38 : 52;
+      h.water = 100;
+      h.food = 95;
+      h.wool = 100;
+      h.oil = 100;
+      h.hygiene = 100;
+      h.culture = 100;
+      h.cultureTimers = { philosophy: 100, athletics: 100, drama: 100 };
+      houses.push(h);
+    }
+  }
+
+  // Services au cœur de la boucle (Agora à x=10, ey-2)
+  sim.placeBuilding('fountain', 8, ey - 2);
+  sim.placeBuilding('maintenance_office', 12, ey - 2);
+  const agora = sim.placeBuilding('agora_food', 10, ey - 2).building;
+  agora.stock = 16;
+
+  // Grenier distant à x=40 (30 tuiles de l'Agora en x=10)
+  const granary = sim.placeBuilding('granary', 40, ey + 1).building;
+  assert.ok(granary);
+  granary.stocks = { wheat: 30, fish: 10, game: 8 };
+  granary.stock = 48;
+
+  // Maintenir le grenier approvisionné et vérifier qu'aucune maison ne régresse sur 180 s
+  for (let i = 0; i < 720; i++) {
+    if (granary.stock < 24) {
+      granary.stocks.wheat += 20;
+      granary.stock += 20;
+    }
+    for (const h of houses) {
+      h.water = 100;
+      h.wool = 100;
+      h.oil = 100;
+      h.hygiene = 100;
+      h.culture = 100;
+      h.cultureTimers = { philosophy: 100, athletics: 100, drama: 100 };
+      h.appeal = 15;
+    }
+    sim.step(0.25);
+  }
+
+  const regressed = houses.filter((h) => h.level < 4);
+  assert.equal(
+    regressed.length,
+    0,
+    `Aucune des 10 maisons ne doit régresser sous Niv. 4 (régressions: ${regressed.length}, minFood=${Math.min(...houses.map((h) => h.food)).toFixed(1)})`
+  );
+});
+
+test('G23. Compatibilité cross-version : chargement propre d’une sauvegarde v2 80×80 avec bâtiment inconnu & grenier legacy', () => {
+  const legacySim = new GameSimulation({ seed: DEFAULT_SEED, width: 80, height: 80 });
+  const ley = legacySim.entryTile.gy;
+  legacySim.placeBuilding('common_house', 6, ley - 2);
+  const g = legacySim.placeBuilding('granary', 6, ley + 1).building;
+  g.stocks = { wheat: 19, fish: 0, game: 0 };
+  g.stock = 19;
+
+  const v2Data = legacySim.serialize();
+  v2Data.version = 2;
+  delete v2Data.mapWidth;
+  delete v2Data.mapHeight;
+  delete v2Data.mapSize;
+  // Simuler un ancien grenier sans objet stocks + un bâtiment inconnu
+  const rawG = v2Data.buildings.find((b) => b.type === 'granary');
+  rawG.stocks = null;
+  rawG.stock = 19;
+  v2Data.buildings.push({ id: 9999, type: 'obsolete_monument', gx: 10, gy: 10 });
+
+  const restored = GameSimulation.deserialize(v2Data);
+  assert.equal(restored.width, 80);
+  assert.equal(restored.height, 80);
+  assert.equal(restored.buildings.length, 2, 'Le bâtiment inconnu doit être ignoré sans crash');
+  const restoredG = restored.buildings.find((b) => b.type === 'granary');
+  assert.equal(restoredG.stock, 19);
+  assert.equal(restoredG.stocks.wheat, 19);
+  assert.equal(restoredG.stocks.fish, 0);
+  assert.equal(restoredG.stocks.game, 0);
 });

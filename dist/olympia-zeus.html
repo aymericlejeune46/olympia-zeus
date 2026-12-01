@@ -285,6 +285,23 @@ body,
   color: #ff8e72;
 }
 
+.unemployed-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: #f4d078;
+  background: rgba(217, 178, 99, 0.18);
+  border: 1px solid rgba(217, 178, 99, 0.36);
+  white-space: nowrap;
+}
+
+.unemployed-tag.hidden {
+  display: none;
+}
+
 .stocks-pill {
   gap: 9px;
   padding: 0 9px;
@@ -2110,12 +2127,15 @@ body,
           </span>
           <div class="stat-copy">
             <span class="stat-label">Ouvriers</span>
-            <strong id="hud-workforce" class="stat-val">0 / 0</strong>
+            <div class="stat-val-row">
+              <strong id="hud-workforce" class="stat-val">0 / 0</strong>
+              <span id="hud-unemployed" class="unemployed-tag hidden" title="Citoyens disponibles sans emploi"></span>
+            </div>
           </div>
         </div>
 
-        <div class="stat-pill stocks-pill" title="Stocks : Blé (Greniers), Laine, Huile d’olive et Marbre (Entrepôts)">
-          <div class="stock-chip" title="Blé en Greniers">
+        <div class="stat-pill stocks-pill" title="Stocks : Vivres (Greniers), Laine, Huile d’olive et Marbre (Entrepôts)">
+          <div class="stock-chip" id="hud-food-chip" title="Vivres en Greniers (Blé, Poisson, Gibier)">
             <svg class="res-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 14V3" stroke="#e6ba52" stroke-width="1.4" stroke-linecap="round"/>
               <path d="M8 5.5L5.2 3.8M8 5.5L10.8 3.8M8 8.3L4.8 6.6M8 8.3L11.2 6.6M8 11.1L5.2 9.5M8 11.1L10.8 9.5" stroke="#f0cd70" stroke-width="1.3" stroke-linecap="round"/>
@@ -2483,9 +2503,9 @@ body,
 'use strict';
 const __modules = {
   "src/data/constants.js": function(exports, __require) {
-const MAP_WIDTH = 80;
-const MAP_HEIGHT = 80;
-const GRID_SIZE = 80;
+const MAP_WIDTH = 160;
+const MAP_HEIGHT = 160;
+const GRID_SIZE = 160;
 const TILE_W = 64;
 const TILE_H = 32;
 const DEFAULT_SEED = 4201;
@@ -2507,20 +2527,29 @@ const TERRAIN = {
 };
 const RESOURCE = {
   WHEAT: 'wheat',
+  FISH: 'fish',
+  GAME: 'game',
   WOOL: 'wool',
   OLIVE_OIL: 'olive_oil',
   MARBLE: 'marble',
 };
+const FOOD_RESOURCES = [
+  RESOURCE.WHEAT,
+  RESOURCE.FISH,
+  RESOURCE.GAME,
+];
 const STOREHOUSE_RESOURCES = [
   RESOURCE.WOOL,
   RESOURCE.OLIVE_OIL,
   RESOURCE.MARBLE,
 ];
 
-// 3 quais dédiés de 8 unités (Laine, Huile, Marbre) + 1 quai partagé de 8 unités = 32 au total
-const STOREHOUSE_BAY_RESERVE = 8;
+// 3 quais dédiés de 10 unités (Laine, Huile, Marbre) + 1 quai partagé de 10 unités = 40 au total
+const STOREHOUSE_BAY_RESERVE = 10;
 const RESOURCE_LABELS = {
   [RESOURCE.WHEAT]: 'Blé',
+  [RESOURCE.FISH]: 'Poisson',
+  [RESOURCE.GAME]: 'Gibier',
   [RESOURCE.WOOL]: 'Laine',
   [RESOURCE.OLIVE_OIL]: 'Huile d’olive',
   [RESOURCE.MARBLE]: 'Marbre',
@@ -2666,6 +2695,7 @@ exports.WORKFORCE_RATIO = WORKFORCE_RATIO;
 exports.WAGE_PER_WORKER_MONTH = WAGE_PER_WORKER_MONTH;
 exports.TERRAIN = TERRAIN;
 exports.RESOURCE = RESOURCE;
+exports.FOOD_RESOURCES = FOOD_RESOURCES;
 exports.STOREHOUSE_RESOURCES = STOREHOUSE_RESOURCES;
 exports.STOREHOUSE_BAY_RESERVE = STOREHOUSE_BAY_RESERVE;
 exports.RESOURCE_LABELS = RESOURCE_LABELS;
@@ -2752,6 +2782,44 @@ const BUILDINGS = {
     appealRadius: 2,
     description: 'À bâtir en vallée fertile. Produit du blé livré par lots de 4 au Grenier.',
   },
+  fishery: {
+    id: 'fishery',
+    name: 'Quai de pêche',
+    category: 'food',
+    w: 2,
+    h: 2,
+    cost: 45,
+    workers: 6,
+    priority: 2,
+    wearable: true,
+    requiresCoastAdjacent: true,
+    produces: RESOURCE.FISH,
+    produceInterval: 3.6,
+    batchSize: 4,
+    storageCap: 12,
+    appeal: -1,
+    appealRadius: 2,
+    description: 'À bâtir en bord de mer/rivage. Pêche du poisson livré au Grenier (+35 % près d’un banc de poissons).',
+  },
+  hunting_lodge: {
+    id: 'hunting_lodge',
+    name: 'Pavillon de chasse',
+    category: 'food',
+    w: 2,
+    h: 2,
+    cost: 40,
+    workers: 6,
+    priority: 2,
+    wearable: true,
+    requiresGameOrTreesNearby: true,
+    produces: RESOURCE.GAME,
+    produceInterval: 3.8,
+    batchSize: 4,
+    storageCap: 12,
+    appeal: -1,
+    appealRadius: 2,
+    description: 'À bâtir près des forêts ou du gibier (≤ 5 tuiles). Chasse du gibier livré au Grenier (+35 % près d’une harde).',
+  },
   granary: {
     id: 'granary',
     name: 'Grenier',
@@ -2762,10 +2830,10 @@ const BUILDINGS = {
     workers: 6,
     priority: 2,
     wearable: true,
-    storageCap: 32,
+    storageCap: 48,
     appeal: -1,
     appealRadius: 2,
-    description: 'Stocke jusqu’à 32 unités de blé et approvisionne les Agoras.',
+    description: 'Stocke jusqu’à 48 unités de vivres (Blé, Poisson & Gibier) et approvisionne les Agoras.',
   },
   agora_food: {
     id: 'agora_food',
@@ -2778,14 +2846,15 @@ const BUILDINGS = {
     priority: 2,
     wearable: true,
     isAgora: true,
+    isFoodAgora: true,
     agoraResource: RESOURCE.WHEAT,
     patrolWalker: 'market_lady',
-    storageCap: 12,
-    buyThreshold: 8,
-    patrolCooldown: 4.5,
+    storageCap: 20,
+    buyThreshold: 14,
+    patrolCooldown: 2.8,
     appeal: 1,
     appealRadius: 2,
-    description: 'Achète du blé au Grenier et distribue la nourriture aux maisons voisines.',
+    description: 'Achète Blé, Poisson & Gibier au Grenier et distribue la nourriture aux maisons voisines.',
   },
   agora_wool: {
     id: 'agora_wool',
@@ -2800,9 +2869,9 @@ const BUILDINGS = {
     isAgora: true,
     agoraResource: RESOURCE.WOOL,
     patrolWalker: 'wool_lady',
-    storageCap: 12,
-    buyThreshold: 8,
-    patrolCooldown: 4.6,
+    storageCap: 14,
+    buyThreshold: 10,
+    patrolCooldown: 4.0,
     appeal: 1,
     appealRadius: 2,
     description: 'Achète de la laine à l’Entrepôt et la distribue aux maisons Niv. 3+.',
@@ -2820,9 +2889,9 @@ const BUILDINGS = {
     isAgora: true,
     agoraResource: RESOURCE.OLIVE_OIL,
     patrolWalker: 'oil_lady',
-    storageCap: 12,
-    buyThreshold: 8,
-    patrolCooldown: 4.8,
+    storageCap: 14,
+    buyThreshold: 10,
+    patrolCooldown: 4.0,
     appeal: 1,
     appealRadius: 2,
     description: 'Achète de l’huile d’olive à l’Entrepôt et ravitaille les maisons Niv. 4+.',
@@ -2910,10 +2979,10 @@ const BUILDINGS = {
     priority: 2,
     wearable: true,
     isStorehouse: true,
-    storageCap: 32,
+    storageCap: 40,
     appeal: -2,
     appealRadius: 2,
-    description: 'Stocke jusqu’à 32 unités (Laine, Huile d’olive, Marbre) sur 4 quais : 8 places garanties par ressource + 8 partagées.',
+    description: 'Stocke jusqu’à 40 unités (Laine, Huile d’olive, Marbre) sur 4 quais : 10 places garanties par ressource + 10 partagées.',
   },
   trading_post: {
     id: 'trading_post',
@@ -3142,19 +3211,19 @@ const WALKERS = {
     id: 'market_lady',
     name: 'Vendeuse d’Agora',
     mode: 'patrol',
-    speed: 2.05,
-    maxSteps: 28,
+    speed: 2.45,
+    maxSteps: 36,
     serviceRadius: 2,
     tunic: '#d9962b',
     trim: '#fff4d4',
-    role: 'Distribue le blé de l’Agora aux habitations du quartier.',
+    role: 'Distribue les vivres de l’Agora (blé, poisson, gibier) aux habitations du quartier.',
   },
   wool_lady: {
     id: 'wool_lady',
     name: 'Marchande de laine',
     mode: 'patrol',
-    speed: 2.05,
-    maxSteps: 28,
+    speed: 2.45,
+    maxSteps: 32,
     serviceRadius: 2,
     tunic: '#d48272',
     trim: '#faf4e6',
@@ -3164,8 +3233,8 @@ const WALKERS = {
     id: 'oil_lady',
     name: 'Marchande d’huile',
     mode: 'patrol',
-    speed: 2.05,
-    maxSteps: 28,
+    speed: 2.45,
+    maxSteps: 32,
     serviceRadius: 2,
     tunic: '#6f8f43',
     trim: '#f0cf73',
@@ -3175,7 +3244,7 @@ const WALKERS = {
     id: 'agora_buyer',
     name: 'Acheteuse d’Agora',
     mode: 'targeted',
-    speed: 2.25,
+    speed: 3.1,
     tunic: '#5e8442',
     trim: '#f2e8cc',
     role: 'Va chercher des marchandises au Grenier ou à l’Entrepôt pour son étal.',
@@ -3184,16 +3253,34 @@ const WALKERS = {
     id: 'wheat_carrier',
     name: 'Livreur de blé',
     mode: 'targeted',
-    speed: 1.9,
+    speed: 2.55,
     tunic: '#b78636',
     trim: '#f7ecc9',
     role: 'Transporte la récolte de blé de la ferme jusqu’au Grenier.',
+  },
+  fish_carrier: {
+    id: 'fish_carrier',
+    name: 'Porteur de poisson',
+    mode: 'targeted',
+    speed: 2.55,
+    tunic: '#2f7a9e',
+    trim: '#e6f4fa',
+    role: 'Transporte le poisson frais du Quai de pêche jusqu’au Grenier.',
+  },
+  hunter: {
+    id: 'hunter',
+    name: 'Chasseur',
+    mode: 'targeted',
+    speed: 2.6,
+    tunic: '#5b7042',
+    trim: '#e8dcc4',
+    role: 'Transporte le gibier du Pavillon de chasse jusqu’au Grenier.',
   },
   goods_carrier: {
     id: 'goods_carrier',
     name: 'Porteur de marchandises',
     mode: 'targeted',
-    speed: 1.95,
+    speed: 2.55,
     tunic: '#8a6b48',
     trim: '#efe5ce',
     role: 'Transporte laine, huile d’olive ou marbre jusqu’à l’Entrepôt.',
@@ -3459,61 +3546,70 @@ function isWaterTerrain(t) {
 function isRockTerrain(t) {
   return t === TERRAIN.ROCK || t === TERRAIN.MARBLE;
 }
-function generateMap(seed = DEFAULT_SEED) {
+function generateMap(seed = DEFAULT_SEED, width = MAP_WIDTH, height = MAP_HEIGHT) {
   const rng = new RNG(seed);
-  const width = MAP_WIDTH;
-  const height = MAP_HEIGHT;
   const total = width * height;
   const tiles = new Array(total);
 
-  const entryTile = { gx: 0, gy: 36 };
-  const startFocusTile = { gx: 14, gy: 36 };
+  const scaleX = width / 80;
+  const scaleY = height / 80;
+  const invScaleX = 80 / width;
+  const invScaleY = 80 / height;
+
+  const entryGy = Math.max(0, Math.min(height - 1, Math.round(36 * scaleY)));
+  const focusGx = Math.max(0, Math.min(width - 1, Math.round(14 * scaleX)));
+  const roadEndGx = Math.max(1, Math.min(width - 1, Math.round(8 * scaleX)));
+
+  const entryTile = { gx: 0, gy: entryGy };
+  const startFocusTile = { gx: focusGx, gy: entryGy };
   const initialRoads = [];
-  for (let gx = 0; gx <= 8; gx++) {
-    initialRoads.push({ gx, gy: 36 });
+  for (let gx = 0; gx <= roadEndGx; gx++) {
+    initialRoads.push({ gx, gy: entryGy });
   }
 
-  // Pass 1 : Géographie hellénique 80×80 (baie égéenne, péninsule, îlots, vallée fertile, 3 massifs)
+  // Pass 1 : Géographie hellénique dynamique (baie égéenne, péninsule, îlots, vallée fertile, 3 massifs)
   for (let gy = 0; gy < height; gy++) {
+    const ny = gy * invScaleY;
     for (let gx = 0; gx < width; gx++) {
+      const nx = gx * invScaleX;
       const idx = gy * width + gx;
-      const macroNoise = fbm2D(gx * 0.055, gy * 0.055, seed);
-      const midNoise = smoothNoise2D(gx * 0.12 + 9.2, gy * 0.12 + 4.7, seed + 7);
-      const fineNoise = smoothNoise2D(gx * 0.24 + 27.1, gy * 0.24 + 19.3, seed + 19);
+      const macroNoise = fbm2D(nx * 0.055, ny * 0.055, seed);
+      const midNoise = smoothNoise2D(nx * 0.12 + 9.2, ny * 0.12 + 4.7, seed + 7);
+      const fineNoise = smoothNoise2D(nx * 0.24 + 27.1, ny * 0.24 + 19.3, seed + 19);
       const noise = macroNoise * 0.62 + midNoise * 0.26 + fineNoise * 0.12;
 
       // Teinte douce à grande échelle pour éviter tout aspect damier
       const tint = Math.max(
         0,
-        Math.min(1, smoothNoise2D(gx * 0.07 + 3.1, gy * 0.07 + 8.4, seed + 41) * 0.72 + midNoise * 0.28)
+        Math.min(1, smoothNoise2D(nx * 0.07 + 3.1, ny * 0.07 + 8.4, seed + 41) * 0.72 + midNoise * 0.28)
       );
 
       // 1. Grande baie de la Mer Égée (Sud & Sud-Est)
       const baseCoast =
         65.5 -
-        Math.sin(gx * 0.095 + 0.4) * 4.2 -
-        Math.max(0, gx - 52) * 0.62 +
+        Math.sin(nx * 0.095 + 0.4) * 4.2 -
+        Math.max(0, nx - 52) * 0.62 +
         (macroNoise - 0.5) * 6.5;
 
       // Grande baie navigable au centre-sud
-      const bayDist = Math.hypot((gx - 35) / 14.5, (gy - 66.5) / 8.8);
+      const bayDist = Math.hypot((nx - 35) / 14.5, (ny - 66.5) / 8.8);
       // Crique portuaire naturelle à l'est de la péninsule
-      const harborDist = Math.hypot((gx - 62) / 6.8, (gy - 55.5) / 6.2);
+      const harborDist = Math.hypot((nx - 62) / 6.8, (ny - 55.5) / 6.2);
       // Bordure maritime Est-Sud-Est
-      const eastSea = gx >= 71 + (macroNoise - 0.5) * 4.2 && gy >= 44 + (midNoise - 0.5) * 3.5;
+      const eastSea = nx >= 71 + (macroNoise - 0.5) * 4.2 && ny >= 44 + (midNoise - 0.5) * 3.5;
 
-      let isWater = gy >= baseCoast || bayDist < 1.0 || harborDist < 1.0 || eastSea;
+      let isWater = ny >= baseCoast || bayDist < 1.0 || harborDist < 1.0 || eastSea;
 
       // Péninsule panoramique s'avançant dans la mer (Sud-Est, idéale pour sanctuaire / quartier noble)
-      const penDist = Math.hypot((gx - 50.5) / 7.2, (gy - 60.5) / 7.8);
+      const penDist = Math.hypot((nx - 50.5) / 7.2, (ny - 60.5) / 7.8);
       if (penDist + (midNoise - 0.5) * 0.32 < 1.0) {
         isWater = false;
       }
 
       // 3 îlots méditerranéens au large
-      const islet1 = Math.hypot((gx - 28) / 3.4, (gy - 73.5) / 2.9) + (fineNoise - 0.5) * 0.28;
-      const islet2 = Math.hypot((gx - 60.5) / 3.8, (gy - 72.5) / 3.2) + (fineNoise - 0.5) * 0.28;
-      const islet3 = Math.hypot((gx - 74) / 2.8, (gy - 62) / 2.5) + (fineNoise - 0.5) * 0.25;
+      const islet1 = Math.hypot((nx - 28) / 3.4, (ny - 73.5) / 2.9) + (fineNoise - 0.5) * 0.28;
+      const islet2 = Math.hypot((nx - 60.5) / 3.8, (ny - 72.5) / 3.2) + (fineNoise - 0.5) * 0.28;
+      const islet3 = Math.hypot((nx - 74) / 2.8, (ny - 62) / 2.5) + (fineNoise - 0.5) * 0.25;
       const onIslet = islet1 < 1.0 || islet2 < 1.0 || islet3 < 1.0;
       if (onIslet) {
         isWater = false;
@@ -3525,10 +3621,10 @@ function generateMap(seed = DEFAULT_SEED) {
       if (isWater) {
         terrain = TERRAIN.WATER;
       } else {
-        // 2. Vaste vallée fertile alluviale en croissant (Centre-Sud / Ouest-Centre, ~240-310 tuiles)
-        const curveY = 49.5 + Math.sin((gx - 12) * 0.14) * 3.2;
-        const fdx = (gx - 25.5) / 14.5;
-        const fdy = (gy - curveY) / 5.4;
+        // 2. Vaste vallée fertile alluviale en croissant (Centre-Sud / Ouest-Centre)
+        const curveY = 49.5 + Math.sin((nx - 12) * 0.14) * 3.2;
+        const fdx = (nx - 25.5) / 14.5;
+        const fdy = (ny - curveY) / 5.4;
         const fertileDist = fdx * fdx + fdy * fdy + (macroNoise - 0.5) * 0.45;
         if (fertileDist < 1.0 && !onIslet) {
           terrain = TERRAIN.FERTILE;
@@ -3536,18 +3632,18 @@ function generateMap(seed = DEFAULT_SEED) {
 
         // 3. Massifs calcaires & gisements de marbre du Pentélique
         // 3a. Grand massif principal au Nord-Est
-        const neDx = (gx - 62.5) / 11.8;
-        const neDy = (gy - 15.5) / 11.2;
+        const neDx = (nx - 62.5) / 11.8;
+        const neDy = (ny - 15.5) / 11.2;
         const neDist = neDx * neDx + neDy * neDy + (macroNoise - 0.5) * 0.48;
 
         // 3b. Contrefort rocheux au Nord-Ouest
-        const nwDx = (gx - 15.5) / 7.8;
-        const nwDy = (gy - 10.5) / 6.6;
+        const nwDx = (nx - 15.5) / 7.8;
+        const nwDy = (ny - 10.5) / 6.6;
         const nwDist = nwDx * nwDx + nwDy * nwDy + (macroNoise - 0.5) * 0.44;
 
         // 3c. Promontoire calcaire secondaire à l'Est
-        const eDx = (gx - 68.5) / 6.6;
-        const eDy = (gy - 35.5) / 6.2;
+        const eDx = (nx - 68.5) / 6.6;
+        const eDy = (ny - 35.5) / 6.2;
         const eDist = eDx * eDx + eDy * eDy + (midNoise - 0.5) * 0.42;
 
         // 3d. Piton rocheux sur l'îlot 1 et l'îlot 3
@@ -3591,13 +3687,18 @@ function generateMap(seed = DEFAULT_SEED) {
         detailSeed,
         treeKind: rng.next() < 0.52 ? 'cypress' : 'olive',
         treeCount: 2 + Math.floor(rng.next() * 3),
+        hasFish: false,
+        hasGame: false,
       };
     }
   }
 
-  // Garantir la plaine de départ dégagée autour de la route royale (gx ∈ [0..26], gy ∈ [26..44])
-  for (let gy = 26; gy <= 44; gy++) {
-    for (let gx = 0; gx <= 26; gx++) {
+  // Garantir la plaine de départ dégagée autour de la route royale
+  const plainMaxX = Math.min(width - 1, Math.round(26 * scaleX));
+  const plainMinY = Math.max(0, Math.round(26 * scaleY));
+  const plainMaxY = Math.min(height - 1, Math.round(44 * scaleY));
+  for (let gy = plainMinY; gy <= plainMaxY; gy++) {
+    for (let gx = 0; gx <= plainMaxX; gx++) {
       const t = tiles[gy * width + gx];
       if (isRockTerrain(t.terrain)) {
         t.terrain = TERRAIN.GRASS;
@@ -3683,15 +3784,19 @@ function generateMap(seed = DEFAULT_SEED) {
   }
 
   // Pass 4 : Bosquets méditerranéens organiques (cyprès & oliviers) hors plaine de départ
+  const treeClearMinY = Math.max(0, Math.round(28 * scaleY));
+  const treeClearMaxY = Math.min(height - 1, Math.round(42 * scaleY));
   for (let gy = 0; gy < height; gy++) {
+    const ny = gy * invScaleY;
     for (let gx = 0; gx < width; gx++) {
+      const nx = gx * invScaleX;
       const tile = tiles[gy * width + gx];
       if (tile.terrain !== TERRAIN.GRASS) continue;
       // Garder la grande plaine de départ et la route royale bien dégagées
-      if (gx <= 26 && gy >= 28 && gy <= 42) continue;
+      if (gx <= plainMaxX && gy >= treeClearMinY && gy <= treeClearMaxY) continue;
 
-      const groveA = smoothNoise2D(gx * 0.14 + 31.4, gy * 0.14 + 5.2, seed + 23);
-      const groveB = smoothNoise2D(gx * 0.28 + 11.8, gy * 0.28 + 43.1, seed + 37);
+      const groveA = smoothNoise2D(nx * 0.14 + 31.4, ny * 0.14 + 5.2, seed + 23);
+      const groveB = smoothNoise2D(nx * 0.28 + 11.8, ny * 0.28 + 43.1, seed + 37);
       const nearRock = hasNeighborMatch(gx, gy, (nt) => isRockTerrain(nt.terrain), 2);
       const threshold = nearRock ? 0.57 : 0.64;
 
@@ -3828,6 +3933,67 @@ function generateMap(seed = DEFAULT_SEED) {
         tile.moisture = Math.max(0, Math.min(1, m));
       }
     }
+  }
+
+  // Pass 7 : Bancs de poissons côtiers (hasFish) & hardes de gibier en lisière de forêt (hasGame)
+  const fishCandidates = [];
+  const gameCandidates = [];
+  for (let gy = 0; gy < height; gy++) {
+    for (let gx = 0; gx < width; gx++) {
+      const tile = tiles[gy * width + gx];
+      if (
+        (tile.terrain === TERRAIN.COAST || tile.terrain === TERRAIN.WATER) &&
+        tile.waterDepth >= 1 &&
+        tile.waterDepth <= 2
+      ) {
+        fishCandidates.push(tile);
+      } else if (
+        tile.terrain === TERRAIN.GRASS &&
+        !(gx <= plainMaxX && gy >= treeClearMinY && gy <= treeClearMaxY) &&
+        hasNeighborMatch(gx, gy, (nt) => nt.terrain === TERRAIN.TREES, 2)
+      ) {
+        gameCandidates.push(tile);
+      }
+    }
+  }
+
+  const pickSpacedNodes = (candidates, targetCount, minSpacing) => {
+    const picked = [];
+    if (candidates.length === 0) return picked;
+    // Mélange déterministe (Fisher-Yates partiel)
+    const pool = candidates.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    for (const cand of pool) {
+      if (picked.length >= targetCount) break;
+      let tooClose = false;
+      for (const p of picked) {
+        if (Math.hypot(cand.gx - p.gx, cand.gy - p.gy) < minSpacing) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (!tooClose) {
+        picked.push(cand);
+      }
+    }
+    return picked;
+  };
+
+  const targetFish = Math.max(12, Math.min(24, Math.round(22 * Math.sqrt(scaleX * scaleY))));
+  const targetGame = Math.max(12, Math.min(24, Math.round(22 * Math.sqrt(scaleX * scaleY))));
+  const minFishSpacing = Math.max(3, Math.round(4 * Math.sqrt(scaleX * scaleY)));
+  const minGameSpacing = Math.max(4, Math.round(5 * Math.sqrt(scaleX * scaleY)));
+
+  for (const ft of pickSpacedNodes(fishCandidates, targetFish, minFishSpacing)) {
+    ft.hasFish = true;
+  }
+  for (const gt of pickSpacedNodes(gameCandidates, targetGame, minGameSpacing)) {
+    gt.hasGame = true;
   }
 
   return {
@@ -4011,7 +4177,7 @@ function ensureBfsBuffers(total) {
   return _bfsStamp;
 }
 function findRoadPath(sim, start, targetOrTargets, options = {}) {
-  const { ignoreRoadblocks = true, maxVisited = 4000 } = options;
+  const { ignoreRoadblocks = true, maxVisited = 12000 } = options;
   if (!start || !isRoadTile(sim, start.gx, start.gy)) return null;
 
   const w = sim.width;
@@ -4172,7 +4338,7 @@ exports.computeRoadMask = computeRoadMask;
 
   },
   "src/engine/simulation.js": function(exports, __require) {
-const { DEBT_FLOOR, DEFAULT_SEED, GREEK_MONTHS, HOUSE_TIERS, INITIAL_DRACHMAE, INITIAL_YEAR, MONTH_DURATION, RESOURCE, RESOURCE_LABELS, STOREHOUSE_BAY_RESERVE, STOREHOUSE_RESOURCES, TERRAIN, WAGE_PER_WORKER_MONTH, WORKFORCE_RATIO } = __require("src/data/constants.js");
+const { DEBT_FLOOR, DEFAULT_SEED, FOOD_RESOURCES, GREEK_MONTHS, HOUSE_TIERS, INITIAL_DRACHMAE, INITIAL_YEAR, MAP_HEIGHT, MAP_WIDTH, MONTH_DURATION, RESOURCE, RESOURCE_LABELS, STOREHOUSE_BAY_RESERVE, STOREHOUSE_RESOURCES, TERRAIN, WAGE_PER_WORKER_MONTH, WORKFORCE_RATIO } = __require("src/data/constants.js");
 const { BUILDINGS } = __require("src/data/buildings.js");
 const { WALKERS } = __require("src/data/walkers.js");
 const { getBestTradeOffer, TRADABLE_RESOURCES } = __require("src/data/trade.js");
@@ -4196,7 +4362,95 @@ const QUARRY_TERRAINS = new Set([
   TERRAIN.MARBLE,
 ]);
 
-const ESSENTIAL_FOOD_TYPES = new Set(['wheat_farm', 'granary', 'agora_food']);
+const ESSENTIAL_FOOD_TYPES = new Set([
+  'wheat_farm',
+  'fishery',
+  'hunting_lodge',
+  'granary',
+  'agora_food',
+]);
+function isFoodResource(resource) {
+  return resource === RESOURCE.WHEAT || resource === RESOURCE.FISH || resource === RESOURCE.GAME;
+}
+
+function isFoodCarrier(type) {
+  return type === 'wheat_carrier' || type === 'fish_carrier' || type === 'hunter';
+}
+
+function isProducerCarrier(type) {
+  return isFoodCarrier(type) || type === 'goods_carrier';
+}
+function syncGranaryStock(b) {
+  if (!b || b.type !== 'granary') return 0;
+  if (!b.stocks) {
+    b.stocks = { wheat: b.stock || 0, fish: 0, game: 0 };
+  }
+  b.stock = (b.stocks.wheat || 0) + (b.stocks.fish || 0) + (b.stocks.game || 0);
+  return b.stock;
+}
+function addFoodToGranary(granary, resource, amount) {
+  if (!granary || granary.ruined || granary.type !== 'granary' || amount <= 0) return 0;
+  const res = isFoodResource(resource) ? resource : RESOURCE.WHEAT;
+  const cur = syncGranaryStock(granary);
+  const space = Math.max(0, BUILDINGS.granary.storageCap - cur);
+  const put = Math.min(amount, space);
+  if (put > 0) {
+    granary.stocks[res] = (granary.stocks[res] || 0) + put;
+    syncGranaryStock(granary);
+  }
+  return put;
+}
+function takeFoodFromGranary(granary, maxTake) {
+  if (!granary || granary.ruined || granary.type !== 'granary' || maxTake <= 0) return 0;
+  syncGranaryStock(granary);
+  let remaining = maxTake;
+  let taken = 0;
+  for (const res of FOOD_RESOURCES) {
+    if (remaining <= 0) break;
+    const avail = granary.stocks[res] || 0;
+    if (avail <= 0) continue;
+    const take = Math.min(remaining, avail);
+    granary.stocks[res] = avail - take;
+    remaining -= take;
+    taken += take;
+  }
+  if (taken > 0) {
+    syncGranaryStock(granary);
+  }
+  return taken;
+}
+function computeResourceBonus(sim, b) {
+  if (!sim || !b || b.ruined) return 0;
+  if (b.type === 'fishery') {
+    const r = 4;
+    const minX = Math.max(0, b.gx - r);
+    const maxX = Math.min(sim.width - 1, b.gx + b.w - 1 + r);
+    const minY = Math.max(0, b.gy - r);
+    const maxY = Math.min(sim.height - 1, b.gy + b.h - 1 + r);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const tile = sim.getTile(x, y);
+        if (tile && tile.hasFish) return 0.35;
+      }
+    }
+    return 0;
+  }
+  if (b.type === 'hunting_lodge') {
+    const r = 5;
+    const minX = Math.max(0, b.gx - r);
+    const maxX = Math.min(sim.width - 1, b.gx + b.w - 1 + r);
+    const minY = Math.max(0, b.gy - r);
+    const maxY = Math.min(sim.height - 1, b.gy + b.h - 1 + r);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const tile = sim.getTile(x, y);
+        if (tile && tile.hasGame) return 0.35;
+      }
+    }
+    return 0;
+  }
+  return 0;
+}
 function getStorehouseTotal(b) {
   if (!b || !b.stocks) return 0;
   return (b.stocks.wool || 0) + (b.stocks.olive_oil || 0) + (b.stocks.marble || 0);
@@ -4282,11 +4536,11 @@ function countActiveDisciplines(house) {
   );
 }
 class GameSimulation {
-  constructor({ seed = DEFAULT_SEED, onEvent = null } = {}) {
+  constructor({ seed = DEFAULT_SEED, width = MAP_WIDTH, height = MAP_HEIGHT, onEvent = null } = {}) {
     this.seed = seed;
     this.onEvent = onEvent;
     this.rng = new RNG(seed + 101);
-    const map = generateMap(seed);
+    const map = generateMap(seed, width, height);
     this.width = map.width;
     this.height = map.height;
     this.tiles = map.tiles;
@@ -4354,11 +4608,17 @@ class GameSimulation {
       workforce: 0,
       workersEmployed: 0,
       workersNeeded: 0,
+      unemployed: 0,
+      foodInGranaries: 0,
       wheatInGranaries: 0,
+      fishInGranaries: 0,
+      gameInGranaries: 0,
       woolInStorehouses: 0,
       oilInStorehouses: 0,
       marbleInStorehouses: 0,
       totalWheatProduced: 0,
+      totalFishProduced: 0,
+      totalGameProduced: 0,
       totalWheatDelivered: 0,
       totalWheatDistributed: 0,
       totalWoolProduced: 0,
@@ -4616,6 +4876,46 @@ class GameSimulation {
     if (def.requiresRockOrMarbleMin && rockMarbleCount < def.requiresRockOrMarbleMin) {
       return { ok: false, reason: 'Gisement de marbre ou roche requis' };
     }
+    if (def.requiresCoastAdjacent) {
+      let hasCoast = false;
+      const minX = Math.max(0, gx - 1);
+      const maxX = Math.min(this.width - 1, gx + def.w);
+      const minY = Math.max(0, gy - 1);
+      const maxY = Math.min(this.height - 1, gy + def.h);
+      for (let y = minY; y <= maxY && !hasCoast; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (x >= gx && x < gx + def.w && y >= gy && y < gy + def.h) continue;
+          const nt = this.getTile(x, y);
+          if (nt && (nt.terrain === TERRAIN.COAST || nt.terrain === TERRAIN.WATER)) {
+            hasCoast = true;
+            break;
+          }
+        }
+      }
+      if (!hasCoast) {
+        return { ok: false, reason: 'Bord de mer ou rivage adjacent requis' };
+      }
+    }
+    if (def.requiresGameOrTreesNearby) {
+      let hasGameOrTrees = false;
+      const r = 5;
+      const minX = Math.max(0, gx - r);
+      const maxX = Math.min(this.width - 1, gx + def.w - 1 + r);
+      const minY = Math.max(0, gy - r);
+      const maxY = Math.min(this.height - 1, gy + def.h - 1 + r);
+      for (let y = minY; y <= maxY && !hasGameOrTrees; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const nt = this.getTile(x, y);
+          if (nt && (nt.hasGame || nt.terrain === TERRAIN.TREES)) {
+            hasGameOrTrees = true;
+            break;
+          }
+        }
+      }
+      if (!hasGameOrTrees) {
+        return { ok: false, reason: 'Forêt ou gibier requis à proximité (≤ 5 tuiles)' };
+      }
+    }
 
     if (!ignoreFunds && this.drachmae < def.cost) {
       return { ok: false, reason: 'Drachmes insuffisantes' };
@@ -4672,10 +4972,15 @@ class GameSimulation {
       damage: 0,
       ruined: false,
       stock: 0,
-      stocks: def.isStorehouse ? { wool: 0, olive_oil: 0, marble: 0 } : null,
+      stocks: def.isStorehouse
+        ? { wool: 0, olive_oil: 0, marble: 0 }
+        : typeId === 'granary'
+          ? { wheat: 0, fish: 0, game: 0 }
+          : null,
       prodProgress: 0,
       groveBonus: 0,
       nearbyGroveCount: 0,
+      resourceBonus: 0,
       spawnCooldown: 0.6,
       dispatchCooldown: 0,
       activeWalkerId: null,
@@ -4714,6 +5019,8 @@ class GameSimulation {
         this.buildingGrid[this.idx(tx, ty)] = building;
       }
     }
+
+    building.resourceBonus = computeResourceBonus(this, building);
 
     this.buildings.push(building);
     this.buildingById.set(building.id, building);
@@ -4785,7 +5092,7 @@ class GameSimulation {
             continue;
           }
           if (
-            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            isProducerCarrier(w.type) &&
             w.cargo > 0 &&
             w.homeBuildingId
           ) {
@@ -4911,7 +5218,7 @@ class GameSimulation {
         if (!ok) {
           if (
             w.state === 'outbound' &&
-            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            isProducerCarrier(w.type) &&
             w.cargo > 0 &&
             w.homeBuildingId
           ) {
@@ -5118,12 +5425,16 @@ class GameSimulation {
     this.stats.workforce = workforce;
     this.stats.workersNeeded = totalNeeded;
     this.stats.workersEmployed = totalEmployed;
+    this.stats.unemployed = Math.max(0, workforce - totalEmployed);
   }
 
   updateStats() {
     let population = 0;
     let maxPopulation = 0;
+    let foodInGranaries = 0;
     let wheatInGranaries = 0;
+    let fishInGranaries = 0;
+    let gameInGranaries = 0;
     let woolInStorehouses = 0;
     let oilInStorehouses = 0;
     let marbleInStorehouses = 0;
@@ -5144,7 +5455,11 @@ class GameSimulation {
         const tier = HOUSE_TIERS[b.level] || HOUSE_TIERS[0];
         maxPopulation += Math.max(tier.maxPop, b.level === 0 ? HOUSE_TIERS[1].maxPop : tier.maxPop);
       } else if (b.type === 'granary') {
-        wheatInGranaries += b.stock;
+        syncGranaryStock(b);
+        wheatInGranaries += b.stocks.wheat || 0;
+        fishInGranaries += b.stocks.fish || 0;
+        gameInGranaries += b.stocks.game || 0;
+        foodInGranaries += b.stock;
       } else if (b.type === 'storehouse' && b.stocks) {
         woolInStorehouses += b.stocks.wool || 0;
         oilInStorehouses += b.stocks.olive_oil || 0;
@@ -5160,7 +5475,10 @@ class GameSimulation {
 
     this.stats.population = population;
     this.stats.maxPopulation = maxPopulation;
+    this.stats.foodInGranaries = foodInGranaries;
     this.stats.wheatInGranaries = wheatInGranaries;
+    this.stats.fishInGranaries = fishInGranaries;
+    this.stats.gameInGranaries = gameInGranaries;
     this.stats.woolInStorehouses = woolInStorehouses;
     this.stats.oilInStorehouses = oilInStorehouses;
     this.stats.marbleInStorehouses = marbleInStorehouses;
@@ -5306,10 +5624,13 @@ class GameSimulation {
   }
 
   getCityStock(resource) {
-    if (resource === RESOURCE.WHEAT) {
+    if (isFoodResource(resource)) {
       return this.buildings
         .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
-        .reduce((sum, b) => sum + b.stock, 0);
+        .reduce((sum, b) => {
+          syncGranaryStock(b);
+          return sum + (b.stocks[resource] || 0);
+        }, 0);
     }
     return this.buildings
       .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
@@ -5317,10 +5638,10 @@ class GameSimulation {
   }
 
   getCityFreeSpace(resource) {
-    if (resource === RESOURCE.WHEAT) {
+    if (isFoodResource(resource)) {
       return this.buildings
         .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
-        .reduce((sum, b) => sum + Math.max(0, BUILDINGS.granary.storageCap - b.stock), 0);
+        .reduce((sum, b) => sum + Math.max(0, BUILDINGS.granary.storageCap - syncGranaryStock(b)), 0);
     }
     return this.buildings
       .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
@@ -5396,11 +5717,15 @@ class GameSimulation {
     if (mode === 'export') {
       let remaining = maxQty;
       let sold = 0;
-      if (resource === RESOURCE.WHEAT) {
+      if (isFoodResource(resource)) {
         for (const g of this.buildings) {
-          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || g.stock <= 0 || remaining <= 0) continue;
-          const take = Math.min(remaining, g.stock);
-          g.stock -= take;
+          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || remaining <= 0) continue;
+          syncGranaryStock(g);
+          const avail = g.stocks[resource] || 0;
+          if (avail <= 0) continue;
+          const take = Math.min(remaining, avail);
+          g.stocks[resource] = avail - take;
+          syncGranaryStock(g);
           remaining -= take;
           sold += take;
         }
@@ -5432,12 +5757,10 @@ class GameSimulation {
       const affordable = Math.floor(Math.max(0, this.drachmae) / price);
       let remaining = Math.min(maxQty, affordable);
       let bought = 0;
-      if (resource === RESOURCE.WHEAT) {
+      if (isFoodResource(resource)) {
         for (const g of this.buildings) {
           if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || remaining <= 0) continue;
-          const space = Math.max(0, BUILDINGS.granary.storageCap - g.stock);
-          const put = Math.min(remaining, space);
-          g.stock += put;
+          const put = addFoodToGranary(g, resource, remaining);
           remaining -= put;
           bought += put;
         }
@@ -5485,9 +5808,9 @@ class GameSimulation {
         b.inhabitants = 0;
         b.stock = 0;
         if (b.stocks) {
-          b.stocks.wool = 0;
-          b.stocks.olive_oil = 0;
-          b.stocks.marble = 0;
+          for (const key of Object.keys(b.stocks)) {
+            b.stocks[key] = 0;
+          }
         }
         b.workersAssigned = 0;
         b.efficiency = 0;
@@ -5562,12 +5885,16 @@ class GameSimulation {
         }
       }
       const groveMult = b.type === 'olive_press' ? 1 + (b.groveBonus || 0) : 1;
+      const resourceMult =
+        b.type === 'fishery' || b.type === 'hunting_lodge' ? 1 + (b.resourceBonus || 0) : 1;
       if (b.stock < def.storageCap) {
-        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult * groveMult;
+        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult * groveMult * resourceMult;
         while (b.prodProgress >= 1 && b.stock < def.storageCap) {
           b.prodProgress -= 1;
           b.stock++;
           if (def.produces === RESOURCE.WHEAT) this.stats.totalWheatProduced++;
+          else if (def.produces === RESOURCE.FISH) this.stats.totalFishProduced++;
+          else if (def.produces === RESOURCE.GAME) this.stats.totalGameProduced++;
           else if (def.produces === RESOURCE.WOOL) this.stats.totalWoolProduced++;
           else if (def.produces === RESOURCE.OLIVE_OIL) this.stats.totalOilProduced++;
           else if (def.produces === RESOURCE.MARBLE) this.stats.totalMarbleProduced++;
@@ -5601,7 +5928,7 @@ class GameSimulation {
         if (!adjRoads) adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
         if (adjRoads.length === 0) return;
         const startRoad = this.pickPatrolStartRoad(adjRoads);
-        const take = Math.min(6, b.stock);
+        const take = Math.min(10, b.stock);
         b.stock -= take;
         const w = this.spawnPatrolWalker(def.patrolWalker, startRoad, b.id, take, def.agoraResource);
         b.activeWalkerId = w.id;
@@ -5656,16 +5983,16 @@ class GameSimulation {
   updateHouse(house, dt) {
     if (house.level > 0 && house.inhabitants > 0) {
       house.water = Math.max(0, house.water - 1.4 * dt);
-      const foodDecay = Math.min(2.6, 0.05 * house.inhabitants);
+      const foodDecay = Math.min(1.65, 0.032 * house.inhabitants);
       house.food = Math.max(0, house.food - foodDecay * dt);
       if (house.level >= 3) {
         house.hygiene = Math.max(0, house.hygiene - 0.85 * dt);
       }
       if (house.level >= 4) {
-        house.wool = Math.max(0, house.wool - 0.45 * dt);
+        house.wool = Math.max(0, house.wool - 0.32 * dt);
       }
       if (house.level >= 5) {
-        house.oil = Math.max(0, house.oil - 0.4 * dt);
+        house.oil = Math.max(0, house.oil - 0.28 * dt);
       }
       house.culture = Math.max(0, house.culture - 0.65 * dt);
       house.cultureTimers.philosophy = Math.max(0, house.cultureTimers.philosophy - dt);
@@ -5742,14 +6069,14 @@ class GameSimulation {
   }
 
   tryDispatchProducerCarrier(producer, adjRoads, resource) {
-    const isWheat = resource === RESOURCE.WHEAT;
+    const isFood = isFoodResource(resource);
     const def = BUILDINGS[producer.type];
     const amount = Math.min(def.batchSize, producer.stock);
     if (amount <= 0) return false;
 
     const destinations = this.buildings.filter((b) => {
       if (b.ruined) return false;
-      if (isWheat) return b.type === 'granary' && b.stock < BUILDINGS.granary.storageCap;
+      if (isFood) return b.type === 'granary' && syncGranaryStock(b) < BUILDINGS.granary.storageCap;
       return b.type === 'storehouse' && getStorehouseFreeSpaceFor(b, resource) > 0;
     });
     if (destinations.length === 0) return false;
@@ -5759,8 +6086,8 @@ class GameSimulation {
     for (const dest of destinations) {
       const dRoads = getAdjacentRoadTiles(this, dest.gx, dest.gy, dest.w, dest.h);
       if (dRoads.length === 0) continue;
-      const space = isWheat
-        ? Math.max(0, BUILDINGS.granary.storageCap - dest.stock)
+      const space = isFood
+        ? Math.max(0, BUILDINGS.granary.storageCap - syncGranaryStock(dest))
         : getStorehouseFreeSpaceFor(dest, resource);
       if (space <= 0) continue;
       for (const start of adjRoads) {
@@ -5781,7 +6108,14 @@ class GameSimulation {
     const load = Math.min(amount, best.space);
     if (load <= 0) return false;
     producer.stock -= load;
-    const walkerType = isWheat ? 'wheat_carrier' : 'goods_carrier';
+    const walkerType =
+      resource === RESOURCE.WHEAT
+        ? 'wheat_carrier'
+        : resource === RESOURCE.FISH
+          ? 'fish_carrier'
+          : resource === RESOURCE.GAME
+            ? 'hunter'
+            : 'goods_carrier';
     const w = this.spawnTargetedWalker(walkerType, best.start, best.path, {
       homeBuildingId: producer.id,
       targetBuildingId: best.dest.id,
@@ -5804,10 +6138,10 @@ class GameSimulation {
   }
 
   tryDispatchAgoraBuyer(agora, adjRoads, resource) {
-    const isWheat = resource === RESOURCE.WHEAT;
+    const isFood = isFoodResource(resource);
     const sources = this.buildings.filter((b) => {
       if (b.ruined) return false;
-      if (isWheat) return b.type === 'granary' && b.stock > 0;
+      if (isFood) return b.type === 'granary' && syncGranaryStock(b) > 0;
       return b.type === 'storehouse' && b.stocks && (b.stocks[resource] || 0) > 0;
     });
     if (sources.length === 0) return false;
@@ -6137,14 +6471,13 @@ class GameSimulation {
     }
 
     // Livreurs de producteurs
-    if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+    if (isProducerCarrier(w.type)) {
       if (w.state === 'outbound') {
         const dest = this.getBuildingById(w.targetBuildingId);
         if (dest && !dest.ruined) {
-          if (w.type === 'wheat_carrier' && dest.type === 'granary') {
-            const space = Math.max(0, BUILDINGS.granary.storageCap - dest.stock);
-            const delivered = Math.min(w.cargo, space);
-            dest.stock += delivered;
+          if (isFoodCarrier(w.type) && dest.type === 'granary') {
+            const res = w.resource || RESOURCE.WHEAT;
+            const delivered = addFoodToGranary(dest, res, w.cargo);
             w.cargo -= delivered;
             this.stats.totalWheatDelivered += delivered;
           } else if (dest.type === 'storehouse' && dest.stocks && w.resource) {
@@ -6187,11 +6520,10 @@ class GameSimulation {
           agoraHome && !agoraHome.ruined
             ? Math.max(0, agoraCap - this.getAgoraEffectiveStock(agoraHome))
             : 0;
-        const maxTake = Math.min(8, agoraSpace);
+        const maxTake = Math.min(12, agoraSpace);
         if (src && !src.ruined && maxTake > 0) {
-          if (src.type === 'granary' && src.stock > 0) {
-            const taken = Math.min(maxTake, src.stock);
-            src.stock -= taken;
+          if (src.type === 'granary' && syncGranaryStock(src) > 0) {
+            const taken = takeFoodFromGranary(src, maxTake);
             w.cargo = taken;
           } else if (src.type === 'storehouse' && src.stocks && w.resource) {
             const avail = src.stocks[w.resource] || 0;
@@ -6271,8 +6603,8 @@ class GameSimulation {
           b.culture = Math.min(100, b.culture + 75);
           b.cultureTimers.drama = 100;
         } else if (w.type === 'market_lady' && b.type === 'common_house') {
-          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 85) {
-            b.food = Math.min(100, b.food + 50);
+          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 88) {
+            b.food = Math.min(100, b.food + 55);
             w.cargo--;
             this.stats.totalWheatDistributed++;
           }
@@ -6357,7 +6689,7 @@ class GameSimulation {
   }
 
   serialize() {
-    const baseMap = generateMap(this.seed);
+    const baseMap = generateMap(this.seed, this.width, this.height);
     const modifiedTerrains = [];
     for (let i = 0; i < this.tiles.length; i++) {
       if (this.tiles[i].terrain !== baseMap.tiles[i].terrain) {
@@ -6375,6 +6707,7 @@ class GameSimulation {
     // Préserver les cargaisons en transit lors de la sauvegarde (y compris débordement producteur -> cible) sans muter l'état vivant
     const shadowById = new Map();
     for (const b of this.buildings) {
+      if (b.type === 'granary') syncGranaryStock(b);
       shadowById.set(b.id, {
         b,
         stock: b.stock,
@@ -6402,7 +6735,7 @@ class GameSimulation {
       ) {
         const cap = homeDef?.storageCap || 12;
         homeShadow.stock = Math.min(cap, homeShadow.stock + w.cargo);
-      } else if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+      } else if (isProducerCarrier(w.type)) {
         const cap = homeDef?.storageCap || 12;
         const spaceHome = Math.max(0, cap - homeShadow.stock);
         const putHome = Math.min(w.cargo, spaceHome);
@@ -6411,9 +6744,15 @@ class GameSimulation {
         if (overflow > 0 && w.state === 'outbound' && w.targetBuildingId) {
           const targetShadow = shadowById.get(w.targetBuildingId);
           if (targetShadow && !targetShadow.b.ruined) {
-            if (w.type === 'wheat_carrier' && targetShadow.b.type === 'granary') {
+            if (isFoodCarrier(w.type) && targetShadow.b.type === 'granary') {
+              const res = w.resource || RESOURCE.WHEAT;
+              if (!targetShadow.stocks) {
+                targetShadow.stocks = { wheat: targetShadow.stock || 0, fish: 0, game: 0 };
+              }
               const gSpace = Math.max(0, BUILDINGS.granary.storageCap - targetShadow.stock);
-              targetShadow.stock += Math.min(overflow, gSpace);
+              const putTarget = Math.min(overflow, gSpace);
+              targetShadow.stocks[res] = (targetShadow.stocks[res] || 0) + putTarget;
+              targetShadow.stock += putTarget;
             } else if (targetShadow.b.type === 'storehouse' && targetShadow.stocks && w.resource) {
               const fakeStore = { ruined: false, stocks: targetShadow.stocks };
               const sSpace = getStorehouseFreeSpaceFor(fakeStore, w.resource);
@@ -6458,9 +6797,12 @@ class GameSimulation {
     });
 
     return {
-      version: 2,
+      version: 3,
       width: this.width,
       height: this.height,
+      mapWidth: this.width,
+      mapHeight: this.height,
+      mapSize: this.width,
       seed: this.seed,
       time: this.time,
       monthIndex: this.monthIndex,
@@ -6487,19 +6829,22 @@ class GameSimulation {
   }
 
   static deserialize(data, options = {}) {
-    if (!data || data.version !== 2) {
-      throw new Error('Format de sauvegarde invalide ou version incompatible (version 2 requise pour la carte 80×80).');
+    if (!data || typeof data !== 'object' || (data.version !== undefined && (typeof data.version !== 'number' || data.version < 1))) {
+      throw new Error('Format de sauvegarde invalide.');
     }
-    const sim = new GameSimulation({ seed: data.seed ?? DEFAULT_SEED, onEvent: options.onEvent || null });
-    if (data.width !== sim.width || data.height !== sim.height) {
-      throw new Error(
-        `Dimensions de sauvegarde incompatibles (${data.width}×${data.height} au lieu de ${sim.width}×${sim.height}).`
-      );
-    }
+    const savedW = Math.max(16, Math.floor(data.mapWidth || data.width || data.mapSize || 80));
+    const savedH = Math.max(16, Math.floor(data.mapHeight || data.height || data.mapSize || 80));
+    const sim = new GameSimulation({
+      seed: data.seed ?? DEFAULT_SEED,
+      width: savedW,
+      height: savedH,
+      onEvent: options.onEvent || null,
+    });
     sim.roads.fill(0);
     sim.roadblocks.fill(0);
     sim.buildingGrid.fill(null);
     sim.buildings = [];
+    sim.buildingById.clear();
     sim.walkers = [];
     sim.floatingTexts = [];
 
@@ -6526,10 +6871,46 @@ class GameSimulation {
     let maxId = 0;
     if (Array.isArray(data.buildings)) {
       for (const raw of data.buildings) {
+        if (!raw || typeof raw !== 'object') continue;
         const def = BUILDINGS[raw.type];
         if (!def) continue;
+        if (
+          typeof raw.gx !== 'number' ||
+          typeof raw.gy !== 'number' ||
+          raw.gx < 0 ||
+          raw.gy < 0 ||
+          raw.gx + def.w > sim.width ||
+          raw.gy + def.h > sim.height
+        ) {
+          continue;
+        }
         maxId = Math.max(maxId, raw.id || 0);
         const isDoneSanct = def.isSanctuary && Boolean(raw.completed);
+        let stocks = null;
+        let stock = raw.stock || 0;
+        if (def.isStorehouse) {
+          stocks = {
+            wool: raw.stocks?.wool || 0,
+            olive_oil: raw.stocks?.olive_oil || 0,
+            marble: raw.stocks?.marble || 0,
+          };
+        } else if (raw.type === 'granary') {
+          if (raw.stocks && typeof raw.stocks === 'object') {
+            stocks = {
+              wheat: raw.stocks.wheat || 0,
+              fish: raw.stocks.fish || 0,
+              game: raw.stocks.game || 0,
+            };
+          } else {
+            stocks = {
+              wheat: raw.stock || 0,
+              fish: 0,
+              game: 0,
+            };
+          }
+          stock = stocks.wheat + stocks.fish + stocks.game;
+        }
+
         const b = {
           id: raw.id || ++maxId,
           type: raw.type,
@@ -6543,17 +6924,12 @@ class GameSimulation {
           hasRoadAccess: false,
           damage: raw.damage || 0,
           ruined: Boolean(raw.ruined),
-          stock: raw.stock || 0,
-          stocks: def.isStorehouse
-            ? {
-                wool: raw.stocks?.wool || 0,
-                olive_oil: raw.stocks?.olive_oil || 0,
-                marble: raw.stocks?.marble || 0,
-              }
-            : null,
+          stock,
+          stocks,
           prodProgress: raw.prodProgress || 0,
           groveBonus: 0,
           nearbyGroveCount: 0,
+          resourceBonus: 0,
           spawnCooldown: 0.8,
           dispatchCooldown: 0,
           activeWalkerId: null,
@@ -6581,6 +6957,8 @@ class GameSimulation {
           growthProgress: raw.growthProgress || 0,
           lastTaxMonthKey: raw.lastTaxMonthKey || null,
         };
+
+        b.resourceBonus = computeResourceBonus(sim, b);
 
         for (let dy = 0; dy < b.h; dy++) {
           for (let dx = 0; dx < b.w; dx++) {
@@ -6754,9 +7132,9 @@ class GameSimulation {
       }
 
       if (def.produces) {
-        const isWheat = def.produces === RESOURCE.WHEAT;
-        const destType = isWheat ? 'granary' : 'storehouse';
-        const destName = isWheat ? 'Grenier' : 'Entrepôt';
+        const isFood = isFoodResource(def.produces);
+        const destType = isFood ? 'granary' : 'storehouse';
+        const destName = isFood ? 'Grenier' : 'Entrepôt';
         const resLabel = RESOURCE_LABELS[def.produces] || def.produces;
 
         const anyDest = this.buildings.some((t) => !t.ruined && t.type === destType);
@@ -6769,8 +7147,8 @@ class GameSimulation {
         }
         if (b.stock >= def.batchSize && !b.activeWalkerId) {
           const hasFreeSpace = this.hasReachableBuilding(b, (t) =>
-            isWheat
-              ? t.type === 'granary' && t.stock < BUILDINGS.granary.storageCap
+            isFood
+              ? t.type === 'granary' && syncGranaryStock(t) < BUILDINGS.granary.storageCap
               : t.type === 'storehouse' && getStorehouseFreeSpaceFor(t, def.produces) > 0
           );
           if (!hasFreeSpace) {
@@ -6795,6 +7173,22 @@ class GameSimulation {
           return `Pressoir actif (rendement de base${staffNote}). Plantez jusqu’à 3 Oliveraies à ≤ 4 tuiles pour booster la récolte (+45 % chacune) !`;
         }
 
+        if (b.type === 'fishery') {
+          const bonusPct = Math.round((b.resourceBonus || 0) * 100);
+          if (bonusPct > 0) {
+            return `Quai de pêche actif (+${bonusPct} % grâce au banc de poissons voisin${staffNote}). Expédie le poisson par lots de ${def.batchSize} vers le Grenier.`;
+          }
+          return `Quai de pêche actif (rendement de base${staffNote}). Expédie le poisson par lots de ${def.batchSize} vers le Grenier.`;
+        }
+
+        if (b.type === 'hunting_lodge') {
+          const bonusPct = Math.round((b.resourceBonus || 0) * 100);
+          if (bonusPct > 0) {
+            return `Pavillon de chasse actif (+${bonusPct} % grâce à la harde de gibier voisine${staffNote}). Expédie le gibier par lots de ${def.batchSize} vers le Grenier.`;
+          }
+          return `Pavillon de chasse actif (rendement de base${staffNote}). Expédie le gibier par lots de ${def.batchSize} vers le Grenier.`;
+        }
+
         if (b.workersAssigned < b.workersNeeded) {
           return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)} %.`;
         }
@@ -6802,14 +7196,14 @@ class GameSimulation {
       }
 
       if (def.isAgora) {
-        const isWheat = def.agoraResource === RESOURCE.WHEAT;
-        const srcName = isWheat ? 'Grenier' : 'Entrepôt';
-        const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
+        const isFood = isFoodResource(def.agoraResource);
+        const srcName = isFood ? 'Grenier' : 'Entrepôt';
+        const resName = isFood ? 'Vivres' : RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
         const effStock = this.getAgoraEffectiveStock(b);
         if (effStock === 0 && !b.activeBuyerId) {
           const hasSupply = this.hasReachableBuilding(b, (t) =>
-            isWheat
-              ? t.type === 'granary' && t.stock > 0
+            isFood
+              ? t.type === 'granary' && syncGranaryStock(t) > 0
               : t.type === 'storehouse' && t.stocks && (t.stocks[def.agoraResource] || 0) > 0
           );
           if (!hasSupply) {
@@ -6819,7 +7213,7 @@ class GameSimulation {
             if (def.agoraResource === RESOURCE.WOOL) {
               return 'Étal vide : aucune Laine dans un Entrepôt relié. Bâtissez une Bergerie et un Entrepôt reliés par la route.';
             }
-            return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke du ${resName}.`;
+            return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke des vivres (Blé, Poisson ou Gibier).`;
           }
         }
         if (b.workersAssigned < b.workersNeeded) {
@@ -6837,6 +7231,17 @@ class GameSimulation {
           }
         }
         return `Distribution active (${effStock}/${def.storageCap} ${resName}) sur les routes voisines.`;
+      }
+
+      if (b.type === 'granary') {
+        const total = syncGranaryStock(b);
+        const w = b.stocks.wheat || 0;
+        const f = b.stocks.fish || 0;
+        const g = b.stocks.game || 0;
+        if (total >= def.storageCap) {
+          return `Grenier plein (${total}/${def.storageCap} — Blé ${w}, Poisson ${f}, Gibier ${g}) ! Bâtissez un second Grenier ou une Agora (Nourriture).`;
+        }
+        return `Grenier actif (${total}/${def.storageCap} — Blé ${w}, Poisson ${f}, Gibier ${g}). Approvisionne les Agoras (Nourriture).`;
       }
 
       if (def.isStorehouse) {
@@ -6860,6 +7265,11 @@ class GameSimulation {
   }
 }
 
+exports.isFoodResource = isFoodResource;
+exports.syncGranaryStock = syncGranaryStock;
+exports.addFoodToGranary = addFoodToGranary;
+exports.takeFoodFromGranary = takeFoodFromGranary;
+exports.computeResourceBonus = computeResourceBonus;
 exports.getStorehouseTotal = getStorehouseTotal;
 exports.getStorehouseFreeSpaceFor = getStorehouseFreeSpaceFor;
 exports.boxChebyshevDist = boxChebyshevDist;
@@ -8278,6 +8688,12 @@ function drawBuilding(ctx, b, cam, animTime, sim) {
       break;
     case 'wheat_farm':
       drawWheatFarm(ctx, b, cam, animTime);
+      break;
+    case 'fishery':
+      drawFishery(ctx, b, cam, animTime);
+      break;
+    case 'hunting_lodge':
+      drawHuntingLodge(ctx, b, cam, animTime);
       break;
     case 'granary':
       drawGranary(ctx, b, cam);
@@ -10626,6 +11042,285 @@ function drawSanctuary(ctx, b, cam, animTime) {
   drawBrazier(ctx, brR.sx, brR.sy - 3 * z, z * 0.95, animTime, (b.id || 1) + 5);
 }
 
+/**
+ * Pêcherie grecque (2×2) : ponton en bois & calcaire, cabane de pêcheur en terre cuite,
+ * filets séchant sur tréteaux, paniers de poissons argentés, cordages & barque égéenne amarrée.
+ */
+function drawFishery(ctx, b, cam, animTime = 0) {
+  const z = cam.zoom;
+  const w = b.w || 2;
+  const h = b.h || 2;
+
+  ctx.save();
+  drawCastShadow(ctx, b.gx, b.gy, w, h, 15, cam);
+
+  // Quai en calcaire clair & platelage bois
+  drawPlinth(ctx, b.gx, b.gy, w, h, 3.0, cam, {
+    topColor: '#d9ccb0',
+    leftColor: '#b9aa8e',
+    rightColor: '#8d7f66',
+  });
+
+  // Ponton en planches de cèdre sur la moitié SE
+  drawIsoBox(ctx, b.gx + 0.14, b.gy + 0.96, 1.72, 0.92, 3.0, 2.2, cam, {
+    topColor: '#b88e5a',
+    leftColor: '#8f693e',
+    rightColor: '#6d4e2c',
+  });
+
+  // Pilotis en bois au bord du ponton
+  const pilings = [
+    [0.24, 1.84],
+    [0.82, 1.84],
+    [1.40, 1.84],
+    [1.82, 1.48],
+  ];
+  for (const [px, py] of pilings) {
+    const p = localToScreen(b, px, py, cam);
+    ctx.fillStyle = '#5a3d22';
+    ctx.fillRect(p.sx - 1.4 * z, p.sy - 6.8 * z, 2.8 * z, 7.2 * z);
+    ctx.fillStyle = '#9a7548';
+    ctx.fillRect(p.sx - 1.4 * z, p.sy - 7.4 * z, 2.8 * z, 1.2 * z);
+  }
+
+  // Cabane de pêcheur blanchie à la chaux (coin NO) + toit en tuiles terre cuite
+  drawIsoBox(ctx, b.gx + 0.16, b.gy + 0.14, 1.02, 0.84, 3.0, 14.5, cam, {
+    topColor: '#efe7d6',
+    leftColor: '#f5efe2',
+    rightColor: '#cfc4ae',
+  });
+  drawTerracottaRoof(ctx, b.gx + 0.12, b.gy + 0.10, 1.10, 0.92, 17.5, 9.5, cam, {
+    colorLight: '#d8724a',
+    colorBase: '#be5834',
+    colorDark: '#8e3d22',
+    lineColor: '#76311a',
+  });
+
+  // Porte cintrée & volet bleu égéen sur la cabane
+  const doorP = localToScreen(b, 0.72, 0.98, cam);
+  ctx.fillStyle = '#52341e';
+  ctx.fillRect(doorP.sx - 2.6 * z, doorP.sy - 11.2 * z, 5.2 * z, 8.2 * z);
+  const winP = localToScreen(b, 1.18, 0.56, cam);
+  ctx.fillStyle = '#2c7aa8';
+  ctx.fillRect(winP.sx - 1.8 * z, winP.sy - 12.2 * z, 3.6 * z, 4.2 * z);
+
+  // Tréteau de séchage de filets de pêche (coin NE)
+  const netA = localToScreen(b, 1.32, 0.28, cam);
+  const netB = localToScreen(b, 1.78, 0.72, cam);
+  const deckLift = 3.2 * z;
+  ctx.strokeStyle = PALETTE.woodDark;
+  ctx.lineWidth = Math.max(1.1, 1.7 * z);
+  ctx.beginPath();
+  ctx.moveTo(netA.sx, netA.sy - deckLift);
+  ctx.lineTo(netA.sx, netA.sy - deckLift - 11.5 * z);
+  ctx.moveTo(netB.sx, netB.sy - deckLift);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 11.5 * z);
+  ctx.moveTo(netA.sx, netA.sy - deckLift - 11.0 * z);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 11.0 * z);
+  ctx.stroke();
+
+  // Filet drapé (voile beige-olive + maillage)
+  ctx.fillStyle = 'rgba(182, 172, 138, 0.76)';
+  ctx.beginPath();
+  ctx.moveTo(netA.sx, netA.sy - deckLift - 10.6 * z);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 10.6 * z);
+  ctx.lineTo(netB.sx - 1.5 * z, netB.sy - deckLift - 2.2 * z);
+  ctx.quadraticCurveTo(
+    (netA.sx + netB.sx) * 0.5,
+    (netA.sy + netB.sy) * 0.5 - deckLift - 4.4 * z,
+    netA.sx + 1.5 * z,
+    netA.sy - deckLift - 2.2 * z
+  );
+  ctx.closePath();
+  ctx.fill();
+
+  // Paniers en osier débordant de poissons argentés + cordage enroulé
+  const baskets = [
+    [0.44, 1.32],
+    [0.72, 1.44],
+    [1.04, 1.36],
+  ];
+  for (const [bx, by] of baskets) {
+    const bp = localToScreen(b, bx, by, cam);
+    const byL = bp.sy - 5.2 * z;
+    ctx.fillStyle = '#b48446';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx, byL, 3.4 * z, 2.1 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c9e0ea';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx - 0.5 * z, byL - 0.9 * z, 2.3 * z, 1.0 * z, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5c8a9e';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx + 0.9 * z, byL - 0.6 * z, 1.6 * z, 0.75 * z, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cordage d'amarrage enroulé sur le ponton
+  const ropeP = localToScreen(b, 1.48, 1.24, cam);
+  ctx.strokeStyle = '#c4a46c';
+  ctx.lineWidth = Math.max(0.9, 1.3 * z);
+  ctx.beginPath();
+  ctx.ellipse(ropeP.sx, ropeP.sy - 5.2 * z, 3.0 * z, 1.5 * z, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Barque de pêche grecque peinte (blanc & bleu égéen) amarrée le long du quai SE
+  const bob = Math.sin(animTime * 2.2 + (b.id || 0)) * 1.1 * z;
+  const boatP = localToScreen(b, 1.16, 1.98, cam);
+  const bx = boatP.sx;
+  const by = boatP.sy + 1.8 * z + bob;
+  ctx.fillStyle = 'rgba(14, 48, 72, 0.32)';
+  ctx.beginPath();
+  ctx.ellipse(bx, by + 1.8 * z, 11.5 * z, 4.2 * z, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Coque blanche + bande bleu égéen
+  ctx.fillStyle = '#f2ede0';
+  ctx.beginPath();
+  ctx.moveTo(bx - 11.0 * z, by - 1.2 * z);
+  ctx.quadraticCurveTo(bx, by + 5.8 * z, bx + 11.5 * z, by - 3.6 * z);
+  ctx.quadraticCurveTo(bx + 1.0 * z, by - 5.6 * z, bx - 11.0 * z, by - 1.2 * z);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#1f6ea4';
+  ctx.lineWidth = Math.max(1.2, 2.0 * z);
+  ctx.beginPath();
+  ctx.moveTo(bx - 9.8 * z, by - 0.8 * z);
+  ctx.quadraticCurveTo(bx, by + 4.4 * z, bx + 10.2 * z, by - 3.0 * z);
+  ctx.stroke();
+
+  // Bancs de rame & rames en bois
+  ctx.strokeStyle = '#7e552c';
+  ctx.lineWidth = Math.max(0.8, 1.25 * z);
+  ctx.beginPath();
+  ctx.moveTo(bx - 4.0 * z, by - 2.6 * z);
+  ctx.lineTo(bx + 5.2 * z, by - 0.2 * z);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Pavillon de chasse (2×2) : chalet rustique en pierre & cèdre, toit terre cuite/chaume,
+ * séchoir à gibier, bois de cerf & lances à l'entrée, bûches empilées, foyer crépitant & pins/oliviers.
+ */
+function drawHuntingLodge(ctx, b, cam, animTime = 0) {
+  const z = cam.zoom;
+  const w = b.w || 2;
+  const h = b.h || 2;
+
+  ctx.save();
+  drawCastShadow(ctx, b.gx, b.gy, w, h, 15, cam);
+
+  // Sol de clairière en terre battue & pierres plates
+  drawPlinth(ctx, b.gx, b.gy, w, h, 2.4, cam, {
+    topColor: '#b8a87e',
+    leftColor: '#968762',
+    rightColor: '#726649',
+  });
+
+  // Pavillon principal pierre & bois (quartier NO)
+  drawIsoBox(ctx, b.gx + 0.16, b.gy + 0.16, 1.06, 0.92, 2.4, 7.0, cam, {
+    topColor: '#c9be9f',
+    leftColor: '#c4b898',
+    rightColor: '#9a8f74',
+  });
+  drawIsoBox(ctx, b.gx + 0.18, b.gy + 0.18, 1.02, 0.88, 9.4, 7.8, cam, {
+    topColor: '#a67a4c',
+    leftColor: '#9a6e42',
+    rightColor: '#74502e',
+  });
+  drawTerracottaRoof(ctx, b.gx + 0.10, b.gy + 0.10, 1.18, 1.04, 17.2, 9.8, cam, {
+    colorLight: '#c47b42',
+    colorBase: '#a45f30',
+    colorDark: '#7a431f',
+    lineColor: '#5e3316',
+  });
+
+  // Porte en bois + trophée de bois de cerf au-dessus & lances de chasse appuyées
+  const doorP = localToScreen(b, 0.72, 1.06, cam);
+  ctx.fillStyle = '#4a2e19';
+  ctx.fillRect(doorP.sx - 2.6 * z, doorP.sy - 10.6 * z, 5.2 * z, 8.2 * z);
+  // Trophée de bois de cerf
+  ctx.strokeStyle = '#e8dcc0';
+  ctx.lineWidth = Math.max(0.7, 1.05 * z);
+  ctx.beginPath();
+  ctx.moveTo(doorP.sx, doorP.sy - 11.4 * z);
+  ctx.lineTo(doorP.sx - 2.6 * z, doorP.sy - 13.8 * z);
+  ctx.moveTo(doorP.sx, doorP.sy - 11.4 * z);
+  ctx.lineTo(doorP.sx + 2.6 * z, doorP.sy - 13.8 * z);
+  ctx.stroke();
+  // Lances de chasse appuyées contre la façade
+  ctx.strokeStyle = '#6c4928';
+  ctx.lineWidth = Math.max(0.75, 1.1 * z);
+  ctx.beginPath();
+  ctx.moveTo(doorP.sx + 4.4 * z, doorP.sy - 2.4 * z);
+  ctx.lineTo(doorP.sx + 5.8 * z, doorP.sy - 13.6 * z);
+  ctx.moveTo(doorP.sx + 5.6 * z, doorP.sy - 2.4 * z);
+  ctx.lineTo(doorP.sx + 7.0 * z, doorP.sy - 13.2 * z);
+  ctx.stroke();
+
+  // Séchoir / fumoir à gibier en bois (côté NE)
+  const rackA = localToScreen(b, 1.34, 0.34, cam);
+  const rackB = localToScreen(b, 1.76, 0.76, cam);
+  const lift = 2.6 * z;
+  ctx.strokeStyle = PALETTE.woodDark;
+  ctx.lineWidth = Math.max(1.1, 1.65 * z);
+  ctx.beginPath();
+  ctx.moveTo(rackA.sx, rackA.sy - lift);
+  ctx.lineTo(rackA.sx, rackA.sy - lift - 10.5 * z);
+  ctx.moveTo(rackB.sx, rackB.sy - lift);
+  ctx.lineTo(rackB.sx, rackB.sy - lift - 10.5 * z);
+  ctx.moveTo(rackA.sx - 1 * z, rackA.sy - lift - 10.0 * z);
+  ctx.lineTo(rackB.sx + 1 * z, rackB.sy - lift - 10.0 * z);
+  ctx.stroke();
+  // Cuissots fumés suspendus
+  for (let k = 0; k < 2; k++) {
+    const t = k === 0 ? 0.34 : 0.68;
+    const mx = rackA.sx + (rackB.sx - rackA.sx) * t;
+    const my = rackA.sy + (rackB.sy - rackA.sy) * t - lift - 9.6 * z;
+    ctx.fillStyle = '#8b3e28';
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 3.4 * z, 1.8 * z, 2.8 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Pile de bois de chauffage (côté SO)
+  drawIsoBox(ctx, b.gx + 0.24, b.gy + 1.38, 0.56, 0.36, 2.4, 3.8, cam, {
+    topColor: '#8d6238',
+    leftColor: '#764e2a',
+    rightColor: '#58381d',
+  });
+
+  // Petit feu de camp cerclé de pierres (cour SE) avec braises animées
+  const fireP = localToScreen(b, 1.24, 1.42, cam);
+  const fy = fireP.sy - lift;
+  ctx.fillStyle = '#7e7668';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy, 4.6 * z, 2.4 * z, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const flicker = 0.8 + 0.2 * Math.sin(animTime * 9.5 + (b.id || 0));
+  ctx.fillStyle = '#e86820';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy - 1.2 * z, 2.8 * z * flicker, 2.4 * z * flicker, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd24c';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy - 1.8 * z, 1.4 * z * flicker, 1.6 * z * flicker, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Touffes d'olivier & cyprès méditerranéens encadrant le pavillon
+  const tr1 = localToScreen(b, 1.72, 1.56, cam);
+  drawMiniOlive(ctx, tr1.sx, tr1.sy - lift, 0.92, z);
+  const tr2 = localToScreen(b, 1.72, 0.28, cam);
+  drawMiniCypress(ctx, tr2.sx, tr2.sy - lift, 0.85, z);
+
+  ctx.restore();
+}
+
+
 exports.getStaticBuildingCacheKey = getStaticBuildingCacheKey;
 exports.drawBuildingOverlays = drawBuildingOverlays;
 exports.drawBuilding = drawBuilding;
@@ -10961,6 +11656,47 @@ function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.beginPath();
     ctx.arc(ax, ay - 2.2 * z, 1.0 * z, 0, Math.PI * 2);
     ctx.fill();
+  } else if (w.type === 'fish_carrier') {
+    // Panier en osier débordant de poissons argentés
+    const bx = pos.sx + side * 3.8 * z;
+    const by = bodyTop + 3.0 * z;
+    ctx.fillStyle = '#c49652';
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 2.7 * z, 1.7 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d4eaf4';
+    ctx.beginPath();
+    ctx.ellipse(bx - 0.4 * z, by - 1.0 * z, 1.9 * z, 0.85 * z, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4e849c';
+    ctx.beginPath();
+    ctx.ellipse(bx + 0.8 * z, by - 0.7 * z, 1.4 * z, 0.65 * z, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (w.type === 'hunter') {
+    // Carquois en cuir sur l'épaule arrière + arc de chasse / épieu en bois
+    const qx = pos.sx - side * 2.4 * z;
+    const qy = bodyTop + 1.4 * z;
+    ctx.strokeStyle = '#6b4222';
+    ctx.lineWidth = Math.max(1.1, 1.6 * z);
+    ctx.beginPath();
+    ctx.moveTo(qx, qy + 2.6 * z);
+    ctx.lineTo(qx - side * 1.4 * z, qy - 2.6 * z);
+    ctx.stroke();
+    // Arc de chasse courbé dans la main avant
+    const ax = pos.sx + side * 4.2 * z;
+    const ay = bodyTop + 2.6 * z;
+    ctx.strokeStyle = '#7c5228';
+    ctx.lineWidth = Math.max(0.95, 1.4 * z);
+    ctx.beginPath();
+    ctx.arc(ax - side * 1.6 * z, ay, 3.8 * z, side > 0 ? -1.1 : Math.PI - 1.1, side > 0 ? 1.1 : Math.PI + 1.1);
+    ctx.stroke();
+    // Corde de l'arc
+    ctx.strokeStyle = '#e6dcc4';
+    ctx.lineWidth = Math.max(0.45, 0.7 * z);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - 3.3 * z);
+    ctx.lineTo(ax, ay + 3.3 * z);
+    ctx.stroke();
   } else if (w.type === 'market_lady' || w.type === 'agora_buyer') {
     // Panier garni d'épis / provisions
     const bx = pos.sx + side * 3.8 * z;
@@ -12419,6 +13155,108 @@ function drawTerrainProp(ctx, tile, cam, sim = null) {
       }
     }
   }
+
+  if (tile.hasGame && (!sim || !sim.getBuildingAt(tile.gx, tile.gy))) {
+    drawWildGameHerd(ctx, tile, cam);
+  }
+}
+
+/**
+ * Harde de gibier méditerranéen (sangliers sauvages & daims) paissant sur les tuiles `tile.hasGame`.
+ */
+function drawWildGameHerd(ctx, tile, cam) {
+  const z = cam.zoom;
+  const center = gridToScreen(tile.gx, tile.gy, cam);
+  const seed = tile.detailSeed ?? ((tile.gx * 73856093) ^ (tile.gy * 19349663));
+  const isDeer = seedRand(seed, 191) > 0.48;
+  const count = 2 + (seedRand(seed, 192) > 0.55 ? 1 : 0);
+
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const ox = (seedRand(seed, 200 + i * 7) - 0.5) * 22 * z;
+    const oy = (seedRand(seed, 201 + i * 7) - 0.5) * 9 * z;
+    const dir = seedRand(seed, 202 + i * 7) > 0.5 ? 1 : -1;
+    const sc = (0.85 + seedRand(seed, 203 + i * 7) * 0.25) * z;
+    const px = center.sx + ox;
+    const py = center.sy + oy;
+
+    // Ombre douce au sol
+    ctx.fillStyle = 'rgba(20, 34, 44, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(px + 0.8 * sc, py + 1.4 * sc, 4.4 * sc, 1.9 * sc, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pattes
+    ctx.strokeStyle = isDeer ? '#5a3d24' : '#3a2b20';
+    ctx.lineWidth = Math.max(0.7, 1.05 * sc);
+    ctx.beginPath();
+    ctx.moveTo(px - 2.2 * sc, py - 0.8 * sc);
+    ctx.lineTo(px - 2.4 * sc, py + 1.6 * sc);
+    ctx.moveTo(px + 1.8 * sc, py - 0.8 * sc);
+    ctx.lineTo(px + 2.0 * sc, py + 1.6 * sc);
+    ctx.stroke();
+
+    if (isDeer) {
+      // Daim méditerranéen (pelage fauve-doré, cou fin, bois ramifiés)
+      ctx.fillStyle = '#a87442';
+      ctx.beginPath();
+      ctx.ellipse(px, py - 1.8 * sc, 3.8 * sc, 2.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c99762';
+      ctx.beginPath();
+      ctx.ellipse(px - dir * 0.4 * sc, py - 2.3 * sc, 2.4 * sc, 1.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cou & tête
+      const hx = px + dir * 3.6 * sc;
+      const hy = py - 4.4 * sc;
+      ctx.strokeStyle = '#9b6838';
+      ctx.lineWidth = Math.max(1.1, 1.7 * sc);
+      ctx.beginPath();
+      ctx.moveTo(px + dir * 2.4 * sc, py - 2.2 * sc);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = '#9b6838';
+      ctx.beginPath();
+      ctx.ellipse(hx + dir * 0.6 * sc, hy, 1.6 * sc, 1.1 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Petits bois sur le mâle (i === 0)
+      if (i === 0 && z >= 0.55) {
+        ctx.strokeStyle = '#6b4c2d';
+        ctx.lineWidth = Math.max(0.55, 0.8 * sc);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy - 0.8 * sc);
+        ctx.lineTo(hx - dir * 0.6 * sc, hy - 3.0 * sc);
+        ctx.moveTo(hx, hy - 1.5 * sc);
+        ctx.lineTo(hx + dir * 1.1 * sc, hy - 2.8 * sc);
+        ctx.stroke();
+      }
+    } else {
+      // Sanglier sauvage (pelage brun-châtaigne, crinière sombre, petites défenses ivoire)
+      ctx.fillStyle = '#684a34';
+      ctx.beginPath();
+      ctx.ellipse(px, py - 1.6 * sc, 4.0 * sc, 2.4 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4c3424';
+      ctx.beginPath();
+      ctx.ellipse(px + dir * 0.4 * sc, py - 2.6 * sc, 2.8 * sc, 1.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Groin & tête
+      const hx = px + dir * 3.5 * sc;
+      const hy = py - 1.4 * sc;
+      ctx.fillStyle = '#5c402c';
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, 1.8 * sc, 1.4 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Défense ivoire
+      ctx.strokeStyle = '#f2ead4';
+      ctx.lineWidth = Math.max(0.55, 0.85 * sc);
+      ctx.beginPath();
+      ctx.moveTo(hx + dir * 1.1 * sc, hy + 0.3 * sc);
+      ctx.lineTo(hx + dir * 2.1 * sc, hy - 0.7 * sc);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // ============================================================================
@@ -12636,6 +13474,7 @@ function drawRoadTile(ctx, gx, gy, mask, isEntry, hasBlock, cam) {
 
 exports.drawTerrainTile = drawTerrainTile;
 exports.drawTerrainProp = drawTerrainProp;
+exports.drawWildGameHerd = drawWildGameHerd;
 exports.drawRoadTile = drawRoadTile;
 
   },
@@ -13393,7 +14232,7 @@ exports.drawMediterraneanLighting = drawMediterraneanLighting;
 const { TERRAIN } = __require("src/data/constants.js");
 const { computeRoadMask, hasRoadblock, isRoadTile } = __require("src/engine/pathfinding.js");
 const { gridToWorld, HALF_H, HALF_W } = __require("src/render/iso.js");
-const { drawRoadTile, drawTerrainProp, drawTerrainTile } = __require("src/render/sprites.js");
+const { drawRoadTile, drawTerrainProp, drawTerrainTile, drawWildGameHerd } = __require("src/render/sprites.js");
 const { drawBuilding, drawBuildingOverlays, getStaticBuildingCacheKey } = __require("src/render/buildingSprites.js");
 const CHUNK_SIZE = 512;
 const CHUNK_BLEED = 2;
@@ -13720,6 +14559,7 @@ class TerrainChunkCache {
 
     const treeTiles = [];
     const rockTiles = [];
+    const gameTiles = [];
     let hasAnyTile = false;
 
     // Vérifier d'abord si au moins une tuile intersecte ce chunk (évite d'allouer hors du losange)
@@ -13790,6 +14630,9 @@ class TerrainChunkCache {
               treeTiles.push(tile);
             }
           }
+          if (tile.hasGame) {
+            gameTiles.push(tile);
+          }
         }
       }
     }
@@ -13800,6 +14643,13 @@ class TerrainChunkCache {
       cctx.lineJoin = 'round';
       for (let i = 0; i < rockTiles.length; i++) {
         drawTerrainProp(cctx, rockTiles[i], chunkCam, sim);
+      }
+    }
+
+    // Passe C : Hardes de gibier sauvage (tile.hasGame)
+    if (gameTiles.length > 0) {
+      for (let i = 0; i < gameTiles.length; i++) {
+        drawWildGameHerd(cctx, gameTiles[i], chunkCam);
       }
     }
 
@@ -13997,6 +14847,27 @@ function getWaterAnimTiles(sim) {
   return list;
 }
 
+function getFishTiles(sim) {
+  if (sim._fishTilesCache) return sim._fishTilesCache;
+  const list = [];
+  const tiles = sim.tiles;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (!t.hasFish || (t.terrain !== TERRAIN.WATER && t.terrain !== TERRAIN.COAST)) continue;
+    const gx = t.gx;
+    const gy = t.gy;
+    list.push({
+      gx,
+      gy,
+      wx: (gx - gy) * HALF_W,
+      wy: (gx + gy) * HALF_H,
+      phase: gx * 1.13 + gy * 0.87,
+    });
+  }
+  sim._fishTilesCache = list;
+  return list;
+}
+
 // Tampons numériques réutilisés à chaque frame (zéro allocation d'objets {sx, sy})
 const _secondaryFoam = [];
 const _shallowWaves = [];
@@ -14190,6 +15061,57 @@ function drawWaterAnimations(ctx, sim, cam, animTime) {
         ctx.quadraticCurveTo(sx, sy - 1.3 * z, sx + 4.8 * z, sy + 0.2 * z);
       }
       ctx.stroke();
+    }
+  }
+
+  // 3. Bancs de poissons animés (tile.hasFish) : silhouettes bleu-argent & rides concentriques
+  if (z >= 0.35) {
+    const fishTiles = getFishTiles(sim);
+    for (let i = 0; i < fishTiles.length; i++) {
+      const ft = fishTiles[i];
+      if (ft.wx < minWx || ft.wx > maxWx || ft.wy < minWy || ft.wy > maxWy) continue;
+      const csx = (ft.wx - camX) * z + halfW;
+      const csy = (ft.wy - camY) * z + halfH;
+      const ph = animTime * 2.1 + ft.phase;
+
+      // Rides concentriques douces
+      const rPulse = (ph * 0.45) % 1;
+      ctx.strokeStyle = `rgba(220, 248, 255, ${((1 - rPulse) * 0.48).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.7, 1.05 * z);
+      ctx.beginPath();
+      ctx.ellipse(csx, csy, (5.5 + rPulse * 9.5) * z, (2.6 + rPulse * 4.5) * z, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3 silhouettes de poissons tournoyant sous la surface
+      for (let f = 0; f < 3; f++) {
+        const ang = ph * 0.85 + f * 2.094;
+        const fx = csx + Math.cos(ang) * 7.8 * z;
+        const fy = csy + Math.sin(ang) * 3.6 * z;
+        const dir = -Math.sin(ang) >= 0 ? 1 : -1;
+        ctx.fillStyle = f === 0 ? 'rgba(18, 66, 86, 0.72)' : 'rgba(26, 84, 102, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 3.0 * z, 1.15 * z, dir * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // Queue
+        ctx.beginPath();
+        ctx.moveTo(fx - dir * 2.6 * z, fy);
+        ctx.lineTo(fx - dir * 4.4 * z, fy - 1.1 * z);
+        ctx.lineTo(fx - dir * 4.4 * z, fy + 1.1 * z);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Petit poisson argenté sautant périodiquement hors de l'eau
+      const jumpCycle = (ph * 0.38) % 1;
+      if (jumpCycle < 0.28) {
+        const jt = jumpCycle / 0.28;
+        const jx = csx + (jt - 0.5) * 8.5 * z;
+        const jy = csy - Math.sin(jt * Math.PI) * 6.5 * z;
+        ctx.fillStyle = '#dceef6';
+        ctx.beginPath();
+        ctx.ellipse(jx, jy, 2.3 * z, 0.9 * z, (jt - 0.5) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -14436,7 +15358,8 @@ class GameRenderer {
             !sim.getBuildingAt(gx, gy) &&
             (tile.terrain === TERRAIN.ROCK ||
               tile.terrain === TERRAIN.MARBLE ||
-              tile.terrain === TERRAIN.TREES)
+              tile.terrain === TERRAIN.TREES ||
+              tile.hasGame)
           ) {
             renderItems.push({
               kind: 'prop',
@@ -14590,11 +15513,6 @@ class GameRenderer {
     if (!hover || !isInBounds(sim, hover.gx, hover.gy)) return;
 
     if (tool === 'select') {
-      const d = getFootprintDiamond(hover.gx, hover.gy, 1, 1, cam);
-      ctx.strokeStyle = 'rgba(255, 248, 226, 0.6)';
-      ctx.lineWidth = Math.max(1, 1.4 * cam.zoom);
-      strokeDiamond(ctx, d);
-      ctx.stroke();
       return;
     }
 
@@ -15529,6 +16447,8 @@ const BUILDING_ICONS = {
   roadblock: `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="22" y="10" width="4" height="16" fill="#efe9dc" stroke="#8e7f67"/><rect x="4" y="14" width="24" height="4" fill="#b84a2d"/><circle cx="16" cy="16" r="3" fill="#e3bb62" stroke="#8c6420"/></svg>`,
   common_house: `<svg viewBox="0 0 32 32"><polygon points="16,5 28,15 4,15" fill="#c8603c" stroke="#8e391f"/><rect x="7" y="15" width="18" height="12" fill="#f6f1e5" stroke="#a39782"/><rect x="13" y="19" width="6" height="8" fill="#8c5a32"/></svg>`,
   wheat_farm: `<svg viewBox="0 0 32 32"><rect x="3" y="20" width="26" height="8" rx="2" fill="#749c3b"/><path d="M9 22 V9 M16 22 V7 M23 22 V10" stroke="#e5ba4c" stroke-width="2.6" stroke-linecap="round"/><path d="M9 12 l-3-2 M9 12 l3-2 M16 10 l-3-2 M16 10 l3-2 M23 13 l-3-2 M23 13 l3-2" stroke="#c5922b" stroke-width="1.6"/></svg>`,
+  fishery: `<svg viewBox="0 0 32 32"><rect x="3" y="20" width="26" height="8" rx="2" fill="#2b7ea8"/><path d="M4 18 H18 V22 H4 Z" fill="#c9a87a" stroke="#7c5b34" stroke-width="1.2"/><polygon points="6,11 16,11 14,18 8,18" fill="#c8603c" stroke="#8d391f"/><path d="M19 21 C22 18 26 18 28 21 C26 24 22 24 19 21 Z" fill="#d9eef7" stroke="#1e5675" stroke-width="1.1"/><polygon points="19,21 16,18.5 16,23.5" fill="#9bd0e8"/><circle cx="25.2" cy="20.4" r="0.9" fill="#17384d"/></svg>`,
+  hunting_lodge: `<svg viewBox="0 0 32 32"><rect x="3" y="21" width="26" height="7" rx="2" fill="#6b8a43"/><polygon points="15,6 26,15 4,15" fill="#9e5a34" stroke="#61331a"/><rect x="7" y="15" width="16" height="10" fill="#d6c5a7" stroke="#7c6343"/><rect x="13" y="18" width="4" height="7" fill="#5e3e22"/><path d="M23 11 L27 24 M23 11 L21 14 M23 11 L26 13" stroke="#e5c882" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   granary: `<svg viewBox="0 0 32 32"><polygon points="16,4 29,14 3,14" fill="#c8603c" stroke="#8d391f"/><rect x="6" y="14" width="20" height="13" fill="#f3ecdc" stroke="#a2957f"/><path d="M12 27 V19 A4 4 0 0 1 20 19 V27 Z" fill="#8c5a32"/><circle cx="16" cy="24" r="2.2" fill="#e5ba4c"/></svg>`,
   agora_food: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#c8603c"/><line x1="11" y1="7" x2="10" y2="14" stroke="#fbf7ee" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#fbf7ee" stroke-width="3"/><circle cx="12" cy="22" r="2.6" fill="#e5ba4c"/><circle cx="20" cy="22" r="2.6" fill="#e5ba4c"/></svg>`,
   agora_wool: `<svg viewBox="0 0 32 32"><rect x="5" y="14" width="22" height="12" fill="#f2ead9" stroke="#a2957f"/><polygon points="3,14 29,14 26,7 6,7" fill="#c86f60"/><line x1="11" y1="7" x2="10" y2="14" stroke="#fbf7ee" stroke-width="3"/><line x1="21" y1="7" x2="22" y2="14" stroke="#fbf7ee" stroke-width="3"/><circle cx="12" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/><circle cx="20" cy="21" r="3" fill="#ffffff" stroke="#c3b69f"/></svg>`,
@@ -15561,16 +16481,18 @@ function getProductionChainHint(def) {
   }
   if (def.produces) {
     const resName = RESOURCE_LABELS[def.produces] || def.produces;
-    const dest = def.produces === 'wheat' ? 'Grenier' : 'Entrepôt';
+    const isFood = def.produces === 'wheat' || def.produces === 'fish' || def.produces === 'game';
+    const dest = isFood ? 'Grenier' : 'Entrepôt';
     return `Chaîne : Produit ${resName} (×${def.batchSize || 4}) → ${dest}`;
   }
   if (def.isAgora && def.agoraResource) {
-    const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
-    const src = def.agoraResource === 'wheat' ? 'Grenier' : 'Entrepôt';
+    const isFood = def.agoraResource === 'wheat';
+    const resName = isFood ? 'Vivres (Blé, Poisson, Gibier)' : (RESOURCE_LABELS[def.agoraResource] || def.agoraResource);
+    const src = isFood ? 'Grenier' : 'Entrepôt';
     return `Chaîne : ${src} → Distribue ${resName} aux Maisons`;
   }
   if (def.id === 'granary') {
-    return `Logistique : Stocke le Blé (${def.storageCap}) → approvisionne les Agoras`;
+    return `Logistique : Stocke Blé, Poisson & Gibier (${def.storageCap}) → approvisionne les Agoras`;
   }
   if (def.isStorehouse) {
     return `Logistique : Stocke Laine, Huile & Marbre (${def.storageCap}) → Agoras & Sanctuaires`;
@@ -15591,6 +16513,12 @@ function getProductionChainHint(def) {
 function getTerrainRequirementHint(def) {
   if (def.requiresFertileMin) {
     return `Terrain requis : Vallée fertile (≥ ${def.requiresFertileMin} tuiles)`;
+  }
+  if (def.requiresCoastAdjacent) {
+    return 'Terrain requis : Rivage / bord de mer adjacent (+35 % près des bancs de poissons)';
+  }
+  if (def.requiresGameOrTreesNearby) {
+    return 'Terrain requis : Forêt ou gibier à ≤ 5 tuiles (+35 % près du gibier)';
   }
   if (def.requiresRockOrMarbleMin) {
     return `Terrain requis : Collines de marbre / roche (≥ ${def.requiresRockOrMarbleMin} tuiles)`;
@@ -15644,6 +16572,8 @@ class HudController {
       population: document.getElementById('hud-population'),
       workforce: document.getElementById('hud-workforce'),
       workforceBox: document.getElementById('hud-workforce-box'),
+      unemployed: document.getElementById('hud-unemployed'),
+      foodChip: document.getElementById('hud-food-chip'),
       wheat: document.getElementById('hud-wheat'),
       wool: document.getElementById('hud-wool'),
       oil: document.getElementById('hud-oil'),
@@ -15777,8 +16707,8 @@ class HudController {
       });
     }
 
-    if (this.els.saveBtn) this.els.saveBtn.addEventListener('click', () => this.onSaveGame());
-    if (this.els.loadBtn) this.els.loadBtn.addEventListener('click', () => this.onLoadGame());
+    if (this.els.saveBtn) this.els.saveBtn.addEventListener('click', (ev) => this.onSaveGame(ev));
+    if (this.els.loadBtn) this.els.loadBtn.addEventListener('click', (ev) => this.onLoadGame(ev));
     if (this.els.newBtn) this.els.newBtn.addEventListener('click', () => this.onNewGame());
     if (this.els.muteBtn) {
       this.els.muteBtn.addEventListener('click', () => {
@@ -16336,7 +17266,27 @@ class HudController {
     this._setText('wf', this.els.workforce, `${s.workersEmployed} / ${s.workersNeeded}`);
     this._setClass('wfAlert', this.els.workforceBox, 'alert', s.workersNeeded > s.workforce);
 
-    this._setText('wheat', this.els.wheat, `${s.wheatInGranaries}`);
+    if (this.els.unemployed) {
+      const unemp =
+        typeof s.unemployed === 'number'
+          ? s.unemployed
+          : Math.max(0, (s.workforce || 0) - (s.workersEmployed || 0));
+      this._setClass('unempHidden', this.els.unemployed, 'hidden', unemp <= 0);
+      if (unemp > 0) {
+        this._setText('unempText', this.els.unemployed, `${unemp} chôm.`);
+      }
+    }
+
+    const foodTotal =
+      typeof s.foodInGranaries === 'number' ? s.foodInGranaries : s.wheatInGranaries;
+    this._setText('wheat', this.els.wheat, `${foodTotal}`);
+    if (this.els.foodChip) {
+      const foodTitle = `Vivres en Greniers : Blé ${s.wheatInGranaries || 0} · Poisson ${s.fishInGranaries || 0} · Gibier ${s.gameInGranaries || 0}`;
+      if (this._cache.foodTitle !== foodTitle) {
+        this._cache.foodTitle = foodTitle;
+        this.els.foodChip.title = foodTitle;
+      }
+    }
     this._setText('wool', this.els.wool, `${s.woolInStorehouses}`);
     this._setText('oil', this.els.oil, `${s.oilInStorehouses}`);
     this._setText('marble', this.els.marble, `${s.marbleInStorehouses}`);
@@ -16793,24 +17743,93 @@ function bootstrap() {
     }
   }
 
-  function handleSave() {
+  function persistSaveToStorage() {
     try {
       const payload = JSON.stringify(sim.serialize());
       window.localStorage.setItem(SAVE_KEY, payload);
-      sim.pushNotification('success', 'Cité sauvegardée localement avec succès.');
-      audio.playCoin();
-      if (hud) hud.refresh();
+      return payload;
     } catch (_) {
-      sim.pushNotification('danger', 'Impossible de sauvegarder dans ce navigateur.');
-      if (hud) hud.refresh();
+      return null;
     }
   }
 
-  function handleLoad() {
+  function exportSaveFile(payload) {
+    try {
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'olympia-zeus-save.json';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function importSaveFile() {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.style.display = 'none';
+    picker.addEventListener('change', () => {
+      const file = picker.files && picker.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const restored = GameSimulation.deserialize(parsed, {
+            onEvent: (name) => audio.handleSimEvent(name),
+          });
+          swapSimulation(restored);
+          if (input) input.centerCamera();
+          persistSaveToStorage();
+          sim.pushNotification('success', 'Sauvegarde importée depuis votre fichier JSON.');
+          audio.playUpgrade();
+          if (hud) hud.refresh();
+        } catch (_) {
+          sim.pushNotification('danger', 'Fichier de sauvegarde JSON invalide ou corrompu.');
+          if (hud) hud.refresh();
+        }
+      };
+      reader.readAsText(file);
+    });
+    document.body.appendChild(picker);
+    picker.click();
+    setTimeout(() => picker.remove(), 1000);
+  }
+
+  function handleSave(ev) {
+    const payload = persistSaveToStorage();
+    if (!payload) {
+      sim.pushNotification('danger', 'Impossible de sauvegarder dans ce navigateur.');
+      if (hud) hud.refresh();
+      return;
+    }
+    if (ev && ev.shiftKey) {
+      exportSaveFile(payload);
+      sim.pushNotification('success', 'Cité sauvegardée et exportée en fichier JSON.');
+    } else {
+      sim.pushNotification('success', 'Cité sauvegardée (Maj+Clic pour exporter en fichier .json).');
+    }
+    audio.playCoin();
+    if (hud) hud.refresh();
+  }
+
+  function handleLoad(ev) {
+    if (ev && ev.shiftKey) {
+      importSaveFile();
+      return;
+    }
     try {
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (!raw) {
-        sim.pushNotification('info', 'Aucune sauvegarde trouvée.');
+        sim.pushNotification('info', 'Aucune sauvegarde locale (Maj+Clic pour importer un .json).');
         if (hud) hud.refresh();
         return;
       }
@@ -16818,6 +17837,7 @@ function bootstrap() {
         onEvent: (name) => audio.handleSimEvent(name),
       });
       swapSimulation(restored);
+      if (input) input.centerCamera();
       audio.playUpgrade();
     } catch (_) {
       sim.pushNotification('danger', 'Sauvegarde corrompue ou incompatible.');
@@ -16832,6 +17852,11 @@ function bootstrap() {
       !window.confirm('Fonder une nouvelle cité d’Olympia ? La progression non sauvegardée sera perdue.')
     ) {
       return;
+    }
+    try {
+      window.localStorage.removeItem(SAVE_KEY);
+    } catch (_) {
+      // ignore storage errors
     }
     const fresh = new GameSimulation({
       seed: DEFAULT_SEED,
@@ -16960,6 +17985,20 @@ function bootstrap() {
     onZoomReset: () => input.setZoom(1.0),
   });
 
+  // Reprise automatique de la dernière sauvegarde locale si présente
+  try {
+    const savedRaw = window.localStorage.getItem(SAVE_KEY);
+    if (savedRaw) {
+      const restored = GameSimulation.deserialize(JSON.parse(savedRaw), {
+        onEvent: (name) => audio.handleSimEvent(name),
+      });
+      swapSimulation(restored);
+      sim.pushNotification('info', 'Partie reprise automatiquement depuis votre dernière sauvegarde.');
+    }
+  } catch (_) {
+    // Ignore corrupted/incompatible legacy storage silently on auto-resume
+  }
+
   renderer.resize();
   let needsInitialCenter = renderer.width <= 10 || renderer.height <= 10;
   input.centerCamera();
@@ -16976,10 +18015,21 @@ function bootstrap() {
     new ResizeObserver(handleResize).observe(canvas);
   }
 
+  const autoSaveIfActive = () => {
+    if (sim && sim.buildings && sim.buildings.length > 0) {
+      persistSaveToStorage();
+    }
+  };
+  window.addEventListener('beforeunload', autoSaveIfActive);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') autoSaveIfActive();
+  });
+
   let lastTs = performance.now();
   let animTime = 0;
   let hudAccum = 0;
   let minimapAccum = 0;
+  let autoSaveAccum = 0;
 
   function frame(ts) {
     const rawDt = Math.max(0, (ts - lastTs) / 1000);
@@ -16995,6 +18045,11 @@ function bootstrap() {
       const stepDt = totalSimDt / subSteps;
       for (let i = 0; i < subSteps; i++) {
         sim.step(stepDt);
+      }
+      autoSaveAccum += clampedDt;
+      if (autoSaveAccum >= 30) {
+        autoSaveAccum = 0;
+        autoSaveIfActive();
       }
     }
 

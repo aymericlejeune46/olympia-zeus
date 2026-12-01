@@ -173,7 +173,7 @@ function ensureBfsBuffers(total) {
 }
 
 export function findRoadPath(sim, start, targetOrTargets, options = {}) {
-  const { ignoreRoadblocks = true, maxVisited = 4000 } = options;
+  const { ignoreRoadblocks = true, maxVisited = 12000 } = options;
   if (!start || !isRoadTile(sim, start.gx, start.gy)) return null;
 
   const w = sim.width;

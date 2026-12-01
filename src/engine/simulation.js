@@ -1,10 +1,13 @@
 import {
   DEBT_FLOOR,
   DEFAULT_SEED,
+  FOOD_RESOURCES,
   GREEK_MONTHS,
   HOUSE_TIERS,
   INITIAL_DRACHMAE,
   INITIAL_YEAR,
+  MAP_HEIGHT,
+  MAP_WIDTH,
   MONTH_DURATION,
   RESOURCE,
   RESOURCE_LABELS,
@@ -48,7 +51,100 @@ const QUARRY_TERRAINS = new Set([
   TERRAIN.MARBLE,
 ]);
 
-const ESSENTIAL_FOOD_TYPES = new Set(['wheat_farm', 'granary', 'agora_food']);
+const ESSENTIAL_FOOD_TYPES = new Set([
+  'wheat_farm',
+  'fishery',
+  'hunting_lodge',
+  'granary',
+  'agora_food',
+]);
+
+export function isFoodResource(resource) {
+  return resource === RESOURCE.WHEAT || resource === RESOURCE.FISH || resource === RESOURCE.GAME;
+}
+
+function isFoodCarrier(type) {
+  return type === 'wheat_carrier' || type === 'fish_carrier' || type === 'hunter';
+}
+
+function isProducerCarrier(type) {
+  return isFoodCarrier(type) || type === 'goods_carrier';
+}
+
+export function syncGranaryStock(b) {
+  if (!b || b.type !== 'granary') return 0;
+  if (!b.stocks) {
+    b.stocks = { wheat: b.stock || 0, fish: 0, game: 0 };
+  }
+  b.stock = (b.stocks.wheat || 0) + (b.stocks.fish || 0) + (b.stocks.game || 0);
+  return b.stock;
+}
+
+export function addFoodToGranary(granary, resource, amount) {
+  if (!granary || granary.ruined || granary.type !== 'granary' || amount <= 0) return 0;
+  const res = isFoodResource(resource) ? resource : RESOURCE.WHEAT;
+  const cur = syncGranaryStock(granary);
+  const space = Math.max(0, BUILDINGS.granary.storageCap - cur);
+  const put = Math.min(amount, space);
+  if (put > 0) {
+    granary.stocks[res] = (granary.stocks[res] || 0) + put;
+    syncGranaryStock(granary);
+  }
+  return put;
+}
+
+export function takeFoodFromGranary(granary, maxTake) {
+  if (!granary || granary.ruined || granary.type !== 'granary' || maxTake <= 0) return 0;
+  syncGranaryStock(granary);
+  let remaining = maxTake;
+  let taken = 0;
+  for (const res of FOOD_RESOURCES) {
+    if (remaining <= 0) break;
+    const avail = granary.stocks[res] || 0;
+    if (avail <= 0) continue;
+    const take = Math.min(remaining, avail);
+    granary.stocks[res] = avail - take;
+    remaining -= take;
+    taken += take;
+  }
+  if (taken > 0) {
+    syncGranaryStock(granary);
+  }
+  return taken;
+}
+
+export function computeResourceBonus(sim, b) {
+  if (!sim || !b || b.ruined) return 0;
+  if (b.type === 'fishery') {
+    const r = 4;
+    const minX = Math.max(0, b.gx - r);
+    const maxX = Math.min(sim.width - 1, b.gx + b.w - 1 + r);
+    const minY = Math.max(0, b.gy - r);
+    const maxY = Math.min(sim.height - 1, b.gy + b.h - 1 + r);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const tile = sim.getTile(x, y);
+        if (tile && tile.hasFish) return 0.35;
+      }
+    }
+    return 0;
+  }
+  if (b.type === 'hunting_lodge') {
+    const r = 5;
+    const minX = Math.max(0, b.gx - r);
+    const maxX = Math.min(sim.width - 1, b.gx + b.w - 1 + r);
+    const minY = Math.max(0, b.gy - r);
+    const maxY = Math.min(sim.height - 1, b.gy + b.h - 1 + r);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const tile = sim.getTile(x, y);
+        if (tile && tile.hasGame) return 0.35;
+      }
+    }
+    return 0;
+  }
+  return 0;
+}
 
 export function getStorehouseTotal(b) {
   if (!b || !b.stocks) return 0;
@@ -138,11 +234,11 @@ export function countActiveDisciplines(house) {
 }
 
 export class GameSimulation {
-  constructor({ seed = DEFAULT_SEED, onEvent = null } = {}) {
+  constructor({ seed = DEFAULT_SEED, width = MAP_WIDTH, height = MAP_HEIGHT, onEvent = null } = {}) {
     this.seed = seed;
     this.onEvent = onEvent;
     this.rng = new RNG(seed + 101);
-    const map = generateMap(seed);
+    const map = generateMap(seed, width, height);
     this.width = map.width;
     this.height = map.height;
     this.tiles = map.tiles;
@@ -210,11 +306,17 @@ export class GameSimulation {
       workforce: 0,
       workersEmployed: 0,
       workersNeeded: 0,
+      unemployed: 0,
+      foodInGranaries: 0,
       wheatInGranaries: 0,
+      fishInGranaries: 0,
+      gameInGranaries: 0,
       woolInStorehouses: 0,
       oilInStorehouses: 0,
       marbleInStorehouses: 0,
       totalWheatProduced: 0,
+      totalFishProduced: 0,
+      totalGameProduced: 0,
       totalWheatDelivered: 0,
       totalWheatDistributed: 0,
       totalWoolProduced: 0,
@@ -472,6 +574,46 @@ export class GameSimulation {
     if (def.requiresRockOrMarbleMin && rockMarbleCount < def.requiresRockOrMarbleMin) {
       return { ok: false, reason: 'Gisement de marbre ou roche requis' };
     }
+    if (def.requiresCoastAdjacent) {
+      let hasCoast = false;
+      const minX = Math.max(0, gx - 1);
+      const maxX = Math.min(this.width - 1, gx + def.w);
+      const minY = Math.max(0, gy - 1);
+      const maxY = Math.min(this.height - 1, gy + def.h);
+      for (let y = minY; y <= maxY && !hasCoast; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (x >= gx && x < gx + def.w && y >= gy && y < gy + def.h) continue;
+          const nt = this.getTile(x, y);
+          if (nt && (nt.terrain === TERRAIN.COAST || nt.terrain === TERRAIN.WATER)) {
+            hasCoast = true;
+            break;
+          }
+        }
+      }
+      if (!hasCoast) {
+        return { ok: false, reason: 'Bord de mer ou rivage adjacent requis' };
+      }
+    }
+    if (def.requiresGameOrTreesNearby) {
+      let hasGameOrTrees = false;
+      const r = 5;
+      const minX = Math.max(0, gx - r);
+      const maxX = Math.min(this.width - 1, gx + def.w - 1 + r);
+      const minY = Math.max(0, gy - r);
+      const maxY = Math.min(this.height - 1, gy + def.h - 1 + r);
+      for (let y = minY; y <= maxY && !hasGameOrTrees; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const nt = this.getTile(x, y);
+          if (nt && (nt.hasGame || nt.terrain === TERRAIN.TREES)) {
+            hasGameOrTrees = true;
+            break;
+          }
+        }
+      }
+      if (!hasGameOrTrees) {
+        return { ok: false, reason: 'Forêt ou gibier requis à proximité (≤ 5 tuiles)' };
+      }
+    }
 
     if (!ignoreFunds && this.drachmae < def.cost) {
       return { ok: false, reason: 'Drachmes insuffisantes' };
@@ -528,10 +670,15 @@ export class GameSimulation {
       damage: 0,
       ruined: false,
       stock: 0,
-      stocks: def.isStorehouse ? { wool: 0, olive_oil: 0, marble: 0 } : null,
+      stocks: def.isStorehouse
+        ? { wool: 0, olive_oil: 0, marble: 0 }
+        : typeId === 'granary'
+          ? { wheat: 0, fish: 0, game: 0 }
+          : null,
       prodProgress: 0,
       groveBonus: 0,
       nearbyGroveCount: 0,
+      resourceBonus: 0,
       spawnCooldown: 0.6,
       dispatchCooldown: 0,
       activeWalkerId: null,
@@ -570,6 +717,8 @@ export class GameSimulation {
         this.buildingGrid[this.idx(tx, ty)] = building;
       }
     }
+
+    building.resourceBonus = computeResourceBonus(this, building);
 
     this.buildings.push(building);
     this.buildingById.set(building.id, building);
@@ -641,7 +790,7 @@ export class GameSimulation {
             continue;
           }
           if (
-            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            isProducerCarrier(w.type) &&
             w.cargo > 0 &&
             w.homeBuildingId
           ) {
@@ -767,7 +916,7 @@ export class GameSimulation {
         if (!ok) {
           if (
             w.state === 'outbound' &&
-            (w.type === 'wheat_carrier' || w.type === 'goods_carrier') &&
+            isProducerCarrier(w.type) &&
             w.cargo > 0 &&
             w.homeBuildingId
           ) {
@@ -974,12 +1123,16 @@ export class GameSimulation {
     this.stats.workforce = workforce;
     this.stats.workersNeeded = totalNeeded;
     this.stats.workersEmployed = totalEmployed;
+    this.stats.unemployed = Math.max(0, workforce - totalEmployed);
   }
 
   updateStats() {
     let population = 0;
     let maxPopulation = 0;
+    let foodInGranaries = 0;
     let wheatInGranaries = 0;
+    let fishInGranaries = 0;
+    let gameInGranaries = 0;
     let woolInStorehouses = 0;
     let oilInStorehouses = 0;
     let marbleInStorehouses = 0;
@@ -1000,7 +1153,11 @@ export class GameSimulation {
         const tier = HOUSE_TIERS[b.level] || HOUSE_TIERS[0];
         maxPopulation += Math.max(tier.maxPop, b.level === 0 ? HOUSE_TIERS[1].maxPop : tier.maxPop);
       } else if (b.type === 'granary') {
-        wheatInGranaries += b.stock;
+        syncGranaryStock(b);
+        wheatInGranaries += b.stocks.wheat || 0;
+        fishInGranaries += b.stocks.fish || 0;
+        gameInGranaries += b.stocks.game || 0;
+        foodInGranaries += b.stock;
       } else if (b.type === 'storehouse' && b.stocks) {
         woolInStorehouses += b.stocks.wool || 0;
         oilInStorehouses += b.stocks.olive_oil || 0;
@@ -1016,7 +1173,10 @@ export class GameSimulation {
 
     this.stats.population = population;
     this.stats.maxPopulation = maxPopulation;
+    this.stats.foodInGranaries = foodInGranaries;
     this.stats.wheatInGranaries = wheatInGranaries;
+    this.stats.fishInGranaries = fishInGranaries;
+    this.stats.gameInGranaries = gameInGranaries;
     this.stats.woolInStorehouses = woolInStorehouses;
     this.stats.oilInStorehouses = oilInStorehouses;
     this.stats.marbleInStorehouses = marbleInStorehouses;
@@ -1162,10 +1322,13 @@ export class GameSimulation {
   }
 
   getCityStock(resource) {
-    if (resource === RESOURCE.WHEAT) {
+    if (isFoodResource(resource)) {
       return this.buildings
         .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
-        .reduce((sum, b) => sum + b.stock, 0);
+        .reduce((sum, b) => {
+          syncGranaryStock(b);
+          return sum + (b.stocks[resource] || 0);
+        }, 0);
     }
     return this.buildings
       .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
@@ -1173,10 +1336,10 @@ export class GameSimulation {
   }
 
   getCityFreeSpace(resource) {
-    if (resource === RESOURCE.WHEAT) {
+    if (isFoodResource(resource)) {
       return this.buildings
         .filter((b) => b.type === 'granary' && !b.ruined && b.hasRoadAccess)
-        .reduce((sum, b) => sum + Math.max(0, BUILDINGS.granary.storageCap - b.stock), 0);
+        .reduce((sum, b) => sum + Math.max(0, BUILDINGS.granary.storageCap - syncGranaryStock(b)), 0);
     }
     return this.buildings
       .filter((b) => b.type === 'storehouse' && !b.ruined && b.hasRoadAccess && b.stocks)
@@ -1252,11 +1415,15 @@ export class GameSimulation {
     if (mode === 'export') {
       let remaining = maxQty;
       let sold = 0;
-      if (resource === RESOURCE.WHEAT) {
+      if (isFoodResource(resource)) {
         for (const g of this.buildings) {
-          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || g.stock <= 0 || remaining <= 0) continue;
-          const take = Math.min(remaining, g.stock);
-          g.stock -= take;
+          if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || remaining <= 0) continue;
+          syncGranaryStock(g);
+          const avail = g.stocks[resource] || 0;
+          if (avail <= 0) continue;
+          const take = Math.min(remaining, avail);
+          g.stocks[resource] = avail - take;
+          syncGranaryStock(g);
           remaining -= take;
           sold += take;
         }
@@ -1288,12 +1455,10 @@ export class GameSimulation {
       const affordable = Math.floor(Math.max(0, this.drachmae) / price);
       let remaining = Math.min(maxQty, affordable);
       let bought = 0;
-      if (resource === RESOURCE.WHEAT) {
+      if (isFoodResource(resource)) {
         for (const g of this.buildings) {
           if (g.type !== 'granary' || g.ruined || !g.hasRoadAccess || remaining <= 0) continue;
-          const space = Math.max(0, BUILDINGS.granary.storageCap - g.stock);
-          const put = Math.min(remaining, space);
-          g.stock += put;
+          const put = addFoodToGranary(g, resource, remaining);
           remaining -= put;
           bought += put;
         }
@@ -1341,9 +1506,9 @@ export class GameSimulation {
         b.inhabitants = 0;
         b.stock = 0;
         if (b.stocks) {
-          b.stocks.wool = 0;
-          b.stocks.olive_oil = 0;
-          b.stocks.marble = 0;
+          for (const key of Object.keys(b.stocks)) {
+            b.stocks[key] = 0;
+          }
         }
         b.workersAssigned = 0;
         b.efficiency = 0;
@@ -1418,12 +1583,16 @@ export class GameSimulation {
         }
       }
       const groveMult = b.type === 'olive_press' ? 1 + (b.groveBonus || 0) : 1;
+      const resourceMult =
+        b.type === 'fishery' || b.type === 'hunting_lodge' ? 1 + (b.resourceBonus || 0) : 1;
       if (b.stock < def.storageCap) {
-        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult * groveMult;
+        b.prodProgress += (dt / def.produceInterval) * b.efficiency * blessMult * groveMult * resourceMult;
         while (b.prodProgress >= 1 && b.stock < def.storageCap) {
           b.prodProgress -= 1;
           b.stock++;
           if (def.produces === RESOURCE.WHEAT) this.stats.totalWheatProduced++;
+          else if (def.produces === RESOURCE.FISH) this.stats.totalFishProduced++;
+          else if (def.produces === RESOURCE.GAME) this.stats.totalGameProduced++;
           else if (def.produces === RESOURCE.WOOL) this.stats.totalWoolProduced++;
           else if (def.produces === RESOURCE.OLIVE_OIL) this.stats.totalOilProduced++;
           else if (def.produces === RESOURCE.MARBLE) this.stats.totalMarbleProduced++;
@@ -1457,7 +1626,7 @@ export class GameSimulation {
         if (!adjRoads) adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
         if (adjRoads.length === 0) return;
         const startRoad = this.pickPatrolStartRoad(adjRoads);
-        const take = Math.min(6, b.stock);
+        const take = Math.min(10, b.stock);
         b.stock -= take;
         const w = this.spawnPatrolWalker(def.patrolWalker, startRoad, b.id, take, def.agoraResource);
         b.activeWalkerId = w.id;
@@ -1512,16 +1681,16 @@ export class GameSimulation {
   updateHouse(house, dt) {
     if (house.level > 0 && house.inhabitants > 0) {
       house.water = Math.max(0, house.water - 1.4 * dt);
-      const foodDecay = Math.min(2.6, 0.05 * house.inhabitants);
+      const foodDecay = Math.min(1.65, 0.032 * house.inhabitants);
       house.food = Math.max(0, house.food - foodDecay * dt);
       if (house.level >= 3) {
         house.hygiene = Math.max(0, house.hygiene - 0.85 * dt);
       }
       if (house.level >= 4) {
-        house.wool = Math.max(0, house.wool - 0.45 * dt);
+        house.wool = Math.max(0, house.wool - 0.32 * dt);
       }
       if (house.level >= 5) {
-        house.oil = Math.max(0, house.oil - 0.4 * dt);
+        house.oil = Math.max(0, house.oil - 0.28 * dt);
       }
       house.culture = Math.max(0, house.culture - 0.65 * dt);
       house.cultureTimers.philosophy = Math.max(0, house.cultureTimers.philosophy - dt);
@@ -1598,14 +1767,14 @@ export class GameSimulation {
   }
 
   tryDispatchProducerCarrier(producer, adjRoads, resource) {
-    const isWheat = resource === RESOURCE.WHEAT;
+    const isFood = isFoodResource(resource);
     const def = BUILDINGS[producer.type];
     const amount = Math.min(def.batchSize, producer.stock);
     if (amount <= 0) return false;
 
     const destinations = this.buildings.filter((b) => {
       if (b.ruined) return false;
-      if (isWheat) return b.type === 'granary' && b.stock < BUILDINGS.granary.storageCap;
+      if (isFood) return b.type === 'granary' && syncGranaryStock(b) < BUILDINGS.granary.storageCap;
       return b.type === 'storehouse' && getStorehouseFreeSpaceFor(b, resource) > 0;
     });
     if (destinations.length === 0) return false;
@@ -1615,8 +1784,8 @@ export class GameSimulation {
     for (const dest of destinations) {
       const dRoads = getAdjacentRoadTiles(this, dest.gx, dest.gy, dest.w, dest.h);
       if (dRoads.length === 0) continue;
-      const space = isWheat
-        ? Math.max(0, BUILDINGS.granary.storageCap - dest.stock)
+      const space = isFood
+        ? Math.max(0, BUILDINGS.granary.storageCap - syncGranaryStock(dest))
         : getStorehouseFreeSpaceFor(dest, resource);
       if (space <= 0) continue;
       for (const start of adjRoads) {
@@ -1637,7 +1806,14 @@ export class GameSimulation {
     const load = Math.min(amount, best.space);
     if (load <= 0) return false;
     producer.stock -= load;
-    const walkerType = isWheat ? 'wheat_carrier' : 'goods_carrier';
+    const walkerType =
+      resource === RESOURCE.WHEAT
+        ? 'wheat_carrier'
+        : resource === RESOURCE.FISH
+          ? 'fish_carrier'
+          : resource === RESOURCE.GAME
+            ? 'hunter'
+            : 'goods_carrier';
     const w = this.spawnTargetedWalker(walkerType, best.start, best.path, {
       homeBuildingId: producer.id,
       targetBuildingId: best.dest.id,
@@ -1660,10 +1836,10 @@ export class GameSimulation {
   }
 
   tryDispatchAgoraBuyer(agora, adjRoads, resource) {
-    const isWheat = resource === RESOURCE.WHEAT;
+    const isFood = isFoodResource(resource);
     const sources = this.buildings.filter((b) => {
       if (b.ruined) return false;
-      if (isWheat) return b.type === 'granary' && b.stock > 0;
+      if (isFood) return b.type === 'granary' && syncGranaryStock(b) > 0;
       return b.type === 'storehouse' && b.stocks && (b.stocks[resource] || 0) > 0;
     });
     if (sources.length === 0) return false;
@@ -1993,14 +2169,13 @@ export class GameSimulation {
     }
 
     // Livreurs de producteurs
-    if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+    if (isProducerCarrier(w.type)) {
       if (w.state === 'outbound') {
         const dest = this.getBuildingById(w.targetBuildingId);
         if (dest && !dest.ruined) {
-          if (w.type === 'wheat_carrier' && dest.type === 'granary') {
-            const space = Math.max(0, BUILDINGS.granary.storageCap - dest.stock);
-            const delivered = Math.min(w.cargo, space);
-            dest.stock += delivered;
+          if (isFoodCarrier(w.type) && dest.type === 'granary') {
+            const res = w.resource || RESOURCE.WHEAT;
+            const delivered = addFoodToGranary(dest, res, w.cargo);
             w.cargo -= delivered;
             this.stats.totalWheatDelivered += delivered;
           } else if (dest.type === 'storehouse' && dest.stocks && w.resource) {
@@ -2043,11 +2218,10 @@ export class GameSimulation {
           agoraHome && !agoraHome.ruined
             ? Math.max(0, agoraCap - this.getAgoraEffectiveStock(agoraHome))
             : 0;
-        const maxTake = Math.min(8, agoraSpace);
+        const maxTake = Math.min(12, agoraSpace);
         if (src && !src.ruined && maxTake > 0) {
-          if (src.type === 'granary' && src.stock > 0) {
-            const taken = Math.min(maxTake, src.stock);
-            src.stock -= taken;
+          if (src.type === 'granary' && syncGranaryStock(src) > 0) {
+            const taken = takeFoodFromGranary(src, maxTake);
             w.cargo = taken;
           } else if (src.type === 'storehouse' && src.stocks && w.resource) {
             const avail = src.stocks[w.resource] || 0;
@@ -2127,8 +2301,8 @@ export class GameSimulation {
           b.culture = Math.min(100, b.culture + 75);
           b.cultureTimers.drama = 100;
         } else if (w.type === 'market_lady' && b.type === 'common_house') {
-          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 85) {
-            b.food = Math.min(100, b.food + 50);
+          if (w.cargo > 0 && b.inhabitants > 0 && b.food < 88) {
+            b.food = Math.min(100, b.food + 55);
             w.cargo--;
             this.stats.totalWheatDistributed++;
           }
@@ -2213,7 +2387,7 @@ export class GameSimulation {
   }
 
   serialize() {
-    const baseMap = generateMap(this.seed);
+    const baseMap = generateMap(this.seed, this.width, this.height);
     const modifiedTerrains = [];
     for (let i = 0; i < this.tiles.length; i++) {
       if (this.tiles[i].terrain !== baseMap.tiles[i].terrain) {
@@ -2231,6 +2405,7 @@ export class GameSimulation {
     // Préserver les cargaisons en transit lors de la sauvegarde (y compris débordement producteur -> cible) sans muter l'état vivant
     const shadowById = new Map();
     for (const b of this.buildings) {
+      if (b.type === 'granary') syncGranaryStock(b);
       shadowById.set(b.id, {
         b,
         stock: b.stock,
@@ -2258,7 +2433,7 @@ export class GameSimulation {
       ) {
         const cap = homeDef?.storageCap || 12;
         homeShadow.stock = Math.min(cap, homeShadow.stock + w.cargo);
-      } else if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+      } else if (isProducerCarrier(w.type)) {
         const cap = homeDef?.storageCap || 12;
         const spaceHome = Math.max(0, cap - homeShadow.stock);
         const putHome = Math.min(w.cargo, spaceHome);
@@ -2267,9 +2442,15 @@ export class GameSimulation {
         if (overflow > 0 && w.state === 'outbound' && w.targetBuildingId) {
           const targetShadow = shadowById.get(w.targetBuildingId);
           if (targetShadow && !targetShadow.b.ruined) {
-            if (w.type === 'wheat_carrier' && targetShadow.b.type === 'granary') {
+            if (isFoodCarrier(w.type) && targetShadow.b.type === 'granary') {
+              const res = w.resource || RESOURCE.WHEAT;
+              if (!targetShadow.stocks) {
+                targetShadow.stocks = { wheat: targetShadow.stock || 0, fish: 0, game: 0 };
+              }
               const gSpace = Math.max(0, BUILDINGS.granary.storageCap - targetShadow.stock);
-              targetShadow.stock += Math.min(overflow, gSpace);
+              const putTarget = Math.min(overflow, gSpace);
+              targetShadow.stocks[res] = (targetShadow.stocks[res] || 0) + putTarget;
+              targetShadow.stock += putTarget;
             } else if (targetShadow.b.type === 'storehouse' && targetShadow.stocks && w.resource) {
               const fakeStore = { ruined: false, stocks: targetShadow.stocks };
               const sSpace = getStorehouseFreeSpaceFor(fakeStore, w.resource);
@@ -2314,9 +2495,12 @@ export class GameSimulation {
     });
 
     return {
-      version: 2,
+      version: 3,
       width: this.width,
       height: this.height,
+      mapWidth: this.width,
+      mapHeight: this.height,
+      mapSize: this.width,
       seed: this.seed,
       time: this.time,
       monthIndex: this.monthIndex,
@@ -2343,19 +2527,22 @@ export class GameSimulation {
   }
 
   static deserialize(data, options = {}) {
-    if (!data || data.version !== 2) {
-      throw new Error('Format de sauvegarde invalide ou version incompatible (version 2 requise pour la carte 80×80).');
+    if (!data || typeof data !== 'object' || (data.version !== undefined && (typeof data.version !== 'number' || data.version < 1))) {
+      throw new Error('Format de sauvegarde invalide.');
     }
-    const sim = new GameSimulation({ seed: data.seed ?? DEFAULT_SEED, onEvent: options.onEvent || null });
-    if (data.width !== sim.width || data.height !== sim.height) {
-      throw new Error(
-        `Dimensions de sauvegarde incompatibles (${data.width}×${data.height} au lieu de ${sim.width}×${sim.height}).`
-      );
-    }
+    const savedW = Math.max(16, Math.floor(data.mapWidth || data.width || data.mapSize || 80));
+    const savedH = Math.max(16, Math.floor(data.mapHeight || data.height || data.mapSize || 80));
+    const sim = new GameSimulation({
+      seed: data.seed ?? DEFAULT_SEED,
+      width: savedW,
+      height: savedH,
+      onEvent: options.onEvent || null,
+    });
     sim.roads.fill(0);
     sim.roadblocks.fill(0);
     sim.buildingGrid.fill(null);
     sim.buildings = [];
+    sim.buildingById.clear();
     sim.walkers = [];
     sim.floatingTexts = [];
 
@@ -2382,10 +2569,46 @@ export class GameSimulation {
     let maxId = 0;
     if (Array.isArray(data.buildings)) {
       for (const raw of data.buildings) {
+        if (!raw || typeof raw !== 'object') continue;
         const def = BUILDINGS[raw.type];
         if (!def) continue;
+        if (
+          typeof raw.gx !== 'number' ||
+          typeof raw.gy !== 'number' ||
+          raw.gx < 0 ||
+          raw.gy < 0 ||
+          raw.gx + def.w > sim.width ||
+          raw.gy + def.h > sim.height
+        ) {
+          continue;
+        }
         maxId = Math.max(maxId, raw.id || 0);
         const isDoneSanct = def.isSanctuary && Boolean(raw.completed);
+        let stocks = null;
+        let stock = raw.stock || 0;
+        if (def.isStorehouse) {
+          stocks = {
+            wool: raw.stocks?.wool || 0,
+            olive_oil: raw.stocks?.olive_oil || 0,
+            marble: raw.stocks?.marble || 0,
+          };
+        } else if (raw.type === 'granary') {
+          if (raw.stocks && typeof raw.stocks === 'object') {
+            stocks = {
+              wheat: raw.stocks.wheat || 0,
+              fish: raw.stocks.fish || 0,
+              game: raw.stocks.game || 0,
+            };
+          } else {
+            stocks = {
+              wheat: raw.stock || 0,
+              fish: 0,
+              game: 0,
+            };
+          }
+          stock = stocks.wheat + stocks.fish + stocks.game;
+        }
+
         const b = {
           id: raw.id || ++maxId,
           type: raw.type,
@@ -2399,17 +2622,12 @@ export class GameSimulation {
           hasRoadAccess: false,
           damage: raw.damage || 0,
           ruined: Boolean(raw.ruined),
-          stock: raw.stock || 0,
-          stocks: def.isStorehouse
-            ? {
-                wool: raw.stocks?.wool || 0,
-                olive_oil: raw.stocks?.olive_oil || 0,
-                marble: raw.stocks?.marble || 0,
-              }
-            : null,
+          stock,
+          stocks,
           prodProgress: raw.prodProgress || 0,
           groveBonus: 0,
           nearbyGroveCount: 0,
+          resourceBonus: 0,
           spawnCooldown: 0.8,
           dispatchCooldown: 0,
           activeWalkerId: null,
@@ -2437,6 +2655,8 @@ export class GameSimulation {
           growthProgress: raw.growthProgress || 0,
           lastTaxMonthKey: raw.lastTaxMonthKey || null,
         };
+
+        b.resourceBonus = computeResourceBonus(sim, b);
 
         for (let dy = 0; dy < b.h; dy++) {
           for (let dx = 0; dx < b.w; dx++) {
@@ -2610,9 +2830,9 @@ export class GameSimulation {
       }
 
       if (def.produces) {
-        const isWheat = def.produces === RESOURCE.WHEAT;
-        const destType = isWheat ? 'granary' : 'storehouse';
-        const destName = isWheat ? 'Grenier' : 'Entrepôt';
+        const isFood = isFoodResource(def.produces);
+        const destType = isFood ? 'granary' : 'storehouse';
+        const destName = isFood ? 'Grenier' : 'Entrepôt';
         const resLabel = RESOURCE_LABELS[def.produces] || def.produces;
 
         const anyDest = this.buildings.some((t) => !t.ruined && t.type === destType);
@@ -2625,8 +2845,8 @@ export class GameSimulation {
         }
         if (b.stock >= def.batchSize && !b.activeWalkerId) {
           const hasFreeSpace = this.hasReachableBuilding(b, (t) =>
-            isWheat
-              ? t.type === 'granary' && t.stock < BUILDINGS.granary.storageCap
+            isFood
+              ? t.type === 'granary' && syncGranaryStock(t) < BUILDINGS.granary.storageCap
               : t.type === 'storehouse' && getStorehouseFreeSpaceFor(t, def.produces) > 0
           );
           if (!hasFreeSpace) {
@@ -2651,6 +2871,22 @@ export class GameSimulation {
           return `Pressoir actif (rendement de base${staffNote}). Plantez jusqu’à 3 Oliveraies à ≤ 4 tuiles pour booster la récolte (+45 % chacune) !`;
         }
 
+        if (b.type === 'fishery') {
+          const bonusPct = Math.round((b.resourceBonus || 0) * 100);
+          if (bonusPct > 0) {
+            return `Quai de pêche actif (+${bonusPct} % grâce au banc de poissons voisin${staffNote}). Expédie le poisson par lots de ${def.batchSize} vers le Grenier.`;
+          }
+          return `Quai de pêche actif (rendement de base${staffNote}). Expédie le poisson par lots de ${def.batchSize} vers le Grenier.`;
+        }
+
+        if (b.type === 'hunting_lodge') {
+          const bonusPct = Math.round((b.resourceBonus || 0) * 100);
+          if (bonusPct > 0) {
+            return `Pavillon de chasse actif (+${bonusPct} % grâce à la harde de gibier voisine${staffNote}). Expédie le gibier par lots de ${def.batchSize} vers le Grenier.`;
+          }
+          return `Pavillon de chasse actif (rendement de base${staffNote}). Expédie le gibier par lots de ${def.batchSize} vers le Grenier.`;
+        }
+
         if (b.workersAssigned < b.workersNeeded) {
           return `Effectif partiel (${b.workersAssigned}/${b.workersNeeded}) : rendement réduit à ${Math.round(b.efficiency * 100)} %.`;
         }
@@ -2658,14 +2894,14 @@ export class GameSimulation {
       }
 
       if (def.isAgora) {
-        const isWheat = def.agoraResource === RESOURCE.WHEAT;
-        const srcName = isWheat ? 'Grenier' : 'Entrepôt';
-        const resName = RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
+        const isFood = isFoodResource(def.agoraResource);
+        const srcName = isFood ? 'Grenier' : 'Entrepôt';
+        const resName = isFood ? 'Vivres' : RESOURCE_LABELS[def.agoraResource] || def.agoraResource;
         const effStock = this.getAgoraEffectiveStock(b);
         if (effStock === 0 && !b.activeBuyerId) {
           const hasSupply = this.hasReachableBuilding(b, (t) =>
-            isWheat
-              ? t.type === 'granary' && t.stock > 0
+            isFood
+              ? t.type === 'granary' && syncGranaryStock(t) > 0
               : t.type === 'storehouse' && t.stocks && (t.stocks[def.agoraResource] || 0) > 0
           );
           if (!hasSupply) {
@@ -2675,7 +2911,7 @@ export class GameSimulation {
             if (def.agoraResource === RESOURCE.WOOL) {
               return 'Étal vide : aucune Laine dans un Entrepôt relié. Bâtissez une Bergerie et un Entrepôt reliés par la route.';
             }
-            return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke du ${resName}.`;
+            return `Étal vide : assurez-vous qu’un ${srcName} relié par la route stocke des vivres (Blé, Poisson ou Gibier).`;
           }
         }
         if (b.workersAssigned < b.workersNeeded) {
@@ -2693,6 +2929,17 @@ export class GameSimulation {
           }
         }
         return `Distribution active (${effStock}/${def.storageCap} ${resName}) sur les routes voisines.`;
+      }
+
+      if (b.type === 'granary') {
+        const total = syncGranaryStock(b);
+        const w = b.stocks.wheat || 0;
+        const f = b.stocks.fish || 0;
+        const g = b.stocks.game || 0;
+        if (total >= def.storageCap) {
+          return `Grenier plein (${total}/${def.storageCap} — Blé ${w}, Poisson ${f}, Gibier ${g}) ! Bâtissez un second Grenier ou une Agora (Nourriture).`;
+        }
+        return `Grenier actif (${total}/${def.storageCap} — Blé ${w}, Poisson ${f}, Gibier ${g}). Approvisionne les Agoras (Nourriture).`;
       }
 
       if (def.isStorehouse) {

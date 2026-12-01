@@ -107,6 +107,12 @@ export function drawBuilding(ctx, b, cam, animTime, sim) {
     case 'wheat_farm':
       drawWheatFarm(ctx, b, cam, animTime);
       break;
+    case 'fishery':
+      drawFishery(ctx, b, cam, animTime);
+      break;
+    case 'hunting_lodge':
+      drawHuntingLodge(ctx, b, cam, animTime);
+      break;
     case 'granary':
       drawGranary(ctx, b, cam);
       break;
@@ -2453,3 +2459,282 @@ function drawSanctuary(ctx, b, cam, animTime) {
   drawBrazier(ctx, brL.sx, brL.sy - 3 * z, z * 0.95, animTime, (b.id || 1) + 1);
   drawBrazier(ctx, brR.sx, brR.sy - 3 * z, z * 0.95, animTime, (b.id || 1) + 5);
 }
+
+/**
+ * Pêcherie grecque (2×2) : ponton en bois & calcaire, cabane de pêcheur en terre cuite,
+ * filets séchant sur tréteaux, paniers de poissons argentés, cordages & barque égéenne amarrée.
+ */
+function drawFishery(ctx, b, cam, animTime = 0) {
+  const z = cam.zoom;
+  const w = b.w || 2;
+  const h = b.h || 2;
+
+  ctx.save();
+  drawCastShadow(ctx, b.gx, b.gy, w, h, 15, cam);
+
+  // Quai en calcaire clair & platelage bois
+  drawPlinth(ctx, b.gx, b.gy, w, h, 3.0, cam, {
+    topColor: '#d9ccb0',
+    leftColor: '#b9aa8e',
+    rightColor: '#8d7f66',
+  });
+
+  // Ponton en planches de cèdre sur la moitié SE
+  drawIsoBox(ctx, b.gx + 0.14, b.gy + 0.96, 1.72, 0.92, 3.0, 2.2, cam, {
+    topColor: '#b88e5a',
+    leftColor: '#8f693e',
+    rightColor: '#6d4e2c',
+  });
+
+  // Pilotis en bois au bord du ponton
+  const pilings = [
+    [0.24, 1.84],
+    [0.82, 1.84],
+    [1.40, 1.84],
+    [1.82, 1.48],
+  ];
+  for (const [px, py] of pilings) {
+    const p = localToScreen(b, px, py, cam);
+    ctx.fillStyle = '#5a3d22';
+    ctx.fillRect(p.sx - 1.4 * z, p.sy - 6.8 * z, 2.8 * z, 7.2 * z);
+    ctx.fillStyle = '#9a7548';
+    ctx.fillRect(p.sx - 1.4 * z, p.sy - 7.4 * z, 2.8 * z, 1.2 * z);
+  }
+
+  // Cabane de pêcheur blanchie à la chaux (coin NO) + toit en tuiles terre cuite
+  drawIsoBox(ctx, b.gx + 0.16, b.gy + 0.14, 1.02, 0.84, 3.0, 14.5, cam, {
+    topColor: '#efe7d6',
+    leftColor: '#f5efe2',
+    rightColor: '#cfc4ae',
+  });
+  drawTerracottaRoof(ctx, b.gx + 0.12, b.gy + 0.10, 1.10, 0.92, 17.5, 9.5, cam, {
+    colorLight: '#d8724a',
+    colorBase: '#be5834',
+    colorDark: '#8e3d22',
+    lineColor: '#76311a',
+  });
+
+  // Porte cintrée & volet bleu égéen sur la cabane
+  const doorP = localToScreen(b, 0.72, 0.98, cam);
+  ctx.fillStyle = '#52341e';
+  ctx.fillRect(doorP.sx - 2.6 * z, doorP.sy - 11.2 * z, 5.2 * z, 8.2 * z);
+  const winP = localToScreen(b, 1.18, 0.56, cam);
+  ctx.fillStyle = '#2c7aa8';
+  ctx.fillRect(winP.sx - 1.8 * z, winP.sy - 12.2 * z, 3.6 * z, 4.2 * z);
+
+  // Tréteau de séchage de filets de pêche (coin NE)
+  const netA = localToScreen(b, 1.32, 0.28, cam);
+  const netB = localToScreen(b, 1.78, 0.72, cam);
+  const deckLift = 3.2 * z;
+  ctx.strokeStyle = PALETTE.woodDark;
+  ctx.lineWidth = Math.max(1.1, 1.7 * z);
+  ctx.beginPath();
+  ctx.moveTo(netA.sx, netA.sy - deckLift);
+  ctx.lineTo(netA.sx, netA.sy - deckLift - 11.5 * z);
+  ctx.moveTo(netB.sx, netB.sy - deckLift);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 11.5 * z);
+  ctx.moveTo(netA.sx, netA.sy - deckLift - 11.0 * z);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 11.0 * z);
+  ctx.stroke();
+
+  // Filet drapé (voile beige-olive + maillage)
+  ctx.fillStyle = 'rgba(182, 172, 138, 0.76)';
+  ctx.beginPath();
+  ctx.moveTo(netA.sx, netA.sy - deckLift - 10.6 * z);
+  ctx.lineTo(netB.sx, netB.sy - deckLift - 10.6 * z);
+  ctx.lineTo(netB.sx - 1.5 * z, netB.sy - deckLift - 2.2 * z);
+  ctx.quadraticCurveTo(
+    (netA.sx + netB.sx) * 0.5,
+    (netA.sy + netB.sy) * 0.5 - deckLift - 4.4 * z,
+    netA.sx + 1.5 * z,
+    netA.sy - deckLift - 2.2 * z
+  );
+  ctx.closePath();
+  ctx.fill();
+
+  // Paniers en osier débordant de poissons argentés + cordage enroulé
+  const baskets = [
+    [0.44, 1.32],
+    [0.72, 1.44],
+    [1.04, 1.36],
+  ];
+  for (const [bx, by] of baskets) {
+    const bp = localToScreen(b, bx, by, cam);
+    const byL = bp.sy - 5.2 * z;
+    ctx.fillStyle = '#b48446';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx, byL, 3.4 * z, 2.1 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c9e0ea';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx - 0.5 * z, byL - 0.9 * z, 2.3 * z, 1.0 * z, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5c8a9e';
+    ctx.beginPath();
+    ctx.ellipse(bp.sx + 0.9 * z, byL - 0.6 * z, 1.6 * z, 0.75 * z, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cordage d'amarrage enroulé sur le ponton
+  const ropeP = localToScreen(b, 1.48, 1.24, cam);
+  ctx.strokeStyle = '#c4a46c';
+  ctx.lineWidth = Math.max(0.9, 1.3 * z);
+  ctx.beginPath();
+  ctx.ellipse(ropeP.sx, ropeP.sy - 5.2 * z, 3.0 * z, 1.5 * z, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Barque de pêche grecque peinte (blanc & bleu égéen) amarrée le long du quai SE
+  const bob = Math.sin(animTime * 2.2 + (b.id || 0)) * 1.1 * z;
+  const boatP = localToScreen(b, 1.16, 1.98, cam);
+  const bx = boatP.sx;
+  const by = boatP.sy + 1.8 * z + bob;
+  ctx.fillStyle = 'rgba(14, 48, 72, 0.32)';
+  ctx.beginPath();
+  ctx.ellipse(bx, by + 1.8 * z, 11.5 * z, 4.2 * z, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Coque blanche + bande bleu égéen
+  ctx.fillStyle = '#f2ede0';
+  ctx.beginPath();
+  ctx.moveTo(bx - 11.0 * z, by - 1.2 * z);
+  ctx.quadraticCurveTo(bx, by + 5.8 * z, bx + 11.5 * z, by - 3.6 * z);
+  ctx.quadraticCurveTo(bx + 1.0 * z, by - 5.6 * z, bx - 11.0 * z, by - 1.2 * z);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#1f6ea4';
+  ctx.lineWidth = Math.max(1.2, 2.0 * z);
+  ctx.beginPath();
+  ctx.moveTo(bx - 9.8 * z, by - 0.8 * z);
+  ctx.quadraticCurveTo(bx, by + 4.4 * z, bx + 10.2 * z, by - 3.0 * z);
+  ctx.stroke();
+
+  // Bancs de rame & rames en bois
+  ctx.strokeStyle = '#7e552c';
+  ctx.lineWidth = Math.max(0.8, 1.25 * z);
+  ctx.beginPath();
+  ctx.moveTo(bx - 4.0 * z, by - 2.6 * z);
+  ctx.lineTo(bx + 5.2 * z, by - 0.2 * z);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Pavillon de chasse (2×2) : chalet rustique en pierre & cèdre, toit terre cuite/chaume,
+ * séchoir à gibier, bois de cerf & lances à l'entrée, bûches empilées, foyer crépitant & pins/oliviers.
+ */
+function drawHuntingLodge(ctx, b, cam, animTime = 0) {
+  const z = cam.zoom;
+  const w = b.w || 2;
+  const h = b.h || 2;
+
+  ctx.save();
+  drawCastShadow(ctx, b.gx, b.gy, w, h, 15, cam);
+
+  // Sol de clairière en terre battue & pierres plates
+  drawPlinth(ctx, b.gx, b.gy, w, h, 2.4, cam, {
+    topColor: '#b8a87e',
+    leftColor: '#968762',
+    rightColor: '#726649',
+  });
+
+  // Pavillon principal pierre & bois (quartier NO)
+  drawIsoBox(ctx, b.gx + 0.16, b.gy + 0.16, 1.06, 0.92, 2.4, 7.0, cam, {
+    topColor: '#c9be9f',
+    leftColor: '#c4b898',
+    rightColor: '#9a8f74',
+  });
+  drawIsoBox(ctx, b.gx + 0.18, b.gy + 0.18, 1.02, 0.88, 9.4, 7.8, cam, {
+    topColor: '#a67a4c',
+    leftColor: '#9a6e42',
+    rightColor: '#74502e',
+  });
+  drawTerracottaRoof(ctx, b.gx + 0.10, b.gy + 0.10, 1.18, 1.04, 17.2, 9.8, cam, {
+    colorLight: '#c47b42',
+    colorBase: '#a45f30',
+    colorDark: '#7a431f',
+    lineColor: '#5e3316',
+  });
+
+  // Porte en bois + trophée de bois de cerf au-dessus & lances de chasse appuyées
+  const doorP = localToScreen(b, 0.72, 1.06, cam);
+  ctx.fillStyle = '#4a2e19';
+  ctx.fillRect(doorP.sx - 2.6 * z, doorP.sy - 10.6 * z, 5.2 * z, 8.2 * z);
+  // Trophée de bois de cerf
+  ctx.strokeStyle = '#e8dcc0';
+  ctx.lineWidth = Math.max(0.7, 1.05 * z);
+  ctx.beginPath();
+  ctx.moveTo(doorP.sx, doorP.sy - 11.4 * z);
+  ctx.lineTo(doorP.sx - 2.6 * z, doorP.sy - 13.8 * z);
+  ctx.moveTo(doorP.sx, doorP.sy - 11.4 * z);
+  ctx.lineTo(doorP.sx + 2.6 * z, doorP.sy - 13.8 * z);
+  ctx.stroke();
+  // Lances de chasse appuyées contre la façade
+  ctx.strokeStyle = '#6c4928';
+  ctx.lineWidth = Math.max(0.75, 1.1 * z);
+  ctx.beginPath();
+  ctx.moveTo(doorP.sx + 4.4 * z, doorP.sy - 2.4 * z);
+  ctx.lineTo(doorP.sx + 5.8 * z, doorP.sy - 13.6 * z);
+  ctx.moveTo(doorP.sx + 5.6 * z, doorP.sy - 2.4 * z);
+  ctx.lineTo(doorP.sx + 7.0 * z, doorP.sy - 13.2 * z);
+  ctx.stroke();
+
+  // Séchoir / fumoir à gibier en bois (côté NE)
+  const rackA = localToScreen(b, 1.34, 0.34, cam);
+  const rackB = localToScreen(b, 1.76, 0.76, cam);
+  const lift = 2.6 * z;
+  ctx.strokeStyle = PALETTE.woodDark;
+  ctx.lineWidth = Math.max(1.1, 1.65 * z);
+  ctx.beginPath();
+  ctx.moveTo(rackA.sx, rackA.sy - lift);
+  ctx.lineTo(rackA.sx, rackA.sy - lift - 10.5 * z);
+  ctx.moveTo(rackB.sx, rackB.sy - lift);
+  ctx.lineTo(rackB.sx, rackB.sy - lift - 10.5 * z);
+  ctx.moveTo(rackA.sx - 1 * z, rackA.sy - lift - 10.0 * z);
+  ctx.lineTo(rackB.sx + 1 * z, rackB.sy - lift - 10.0 * z);
+  ctx.stroke();
+  // Cuissots fumés suspendus
+  for (let k = 0; k < 2; k++) {
+    const t = k === 0 ? 0.34 : 0.68;
+    const mx = rackA.sx + (rackB.sx - rackA.sx) * t;
+    const my = rackA.sy + (rackB.sy - rackA.sy) * t - lift - 9.6 * z;
+    ctx.fillStyle = '#8b3e28';
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 3.4 * z, 1.8 * z, 2.8 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Pile de bois de chauffage (côté SO)
+  drawIsoBox(ctx, b.gx + 0.24, b.gy + 1.38, 0.56, 0.36, 2.4, 3.8, cam, {
+    topColor: '#8d6238',
+    leftColor: '#764e2a',
+    rightColor: '#58381d',
+  });
+
+  // Petit feu de camp cerclé de pierres (cour SE) avec braises animées
+  const fireP = localToScreen(b, 1.24, 1.42, cam);
+  const fy = fireP.sy - lift;
+  ctx.fillStyle = '#7e7668';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy, 4.6 * z, 2.4 * z, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const flicker = 0.8 + 0.2 * Math.sin(animTime * 9.5 + (b.id || 0));
+  ctx.fillStyle = '#e86820';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy - 1.2 * z, 2.8 * z * flicker, 2.4 * z * flicker, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd24c';
+  ctx.beginPath();
+  ctx.ellipse(fireP.sx, fy - 1.8 * z, 1.4 * z * flicker, 1.6 * z * flicker, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Touffes d'olivier & cyprès méditerranéens encadrant le pavillon
+  const tr1 = localToScreen(b, 1.72, 1.56, cam);
+  drawMiniOlive(ctx, tr1.sx, tr1.sy - lift, 0.92, z);
+  const tr2 = localToScreen(b, 1.72, 0.28, cam);
+  drawMiniCypress(ctx, tr2.sx, tr2.sy - lift, 0.85, z);
+
+  ctx.restore();
+}
+

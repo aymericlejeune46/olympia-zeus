@@ -39,61 +39,70 @@ function isRockTerrain(t) {
   return t === TERRAIN.ROCK || t === TERRAIN.MARBLE;
 }
 
-export function generateMap(seed = DEFAULT_SEED) {
+export function generateMap(seed = DEFAULT_SEED, width = MAP_WIDTH, height = MAP_HEIGHT) {
   const rng = new RNG(seed);
-  const width = MAP_WIDTH;
-  const height = MAP_HEIGHT;
   const total = width * height;
   const tiles = new Array(total);
 
-  const entryTile = { gx: 0, gy: 36 };
-  const startFocusTile = { gx: 14, gy: 36 };
+  const scaleX = width / 80;
+  const scaleY = height / 80;
+  const invScaleX = 80 / width;
+  const invScaleY = 80 / height;
+
+  const entryGy = Math.max(0, Math.min(height - 1, Math.round(36 * scaleY)));
+  const focusGx = Math.max(0, Math.min(width - 1, Math.round(14 * scaleX)));
+  const roadEndGx = Math.max(1, Math.min(width - 1, Math.round(8 * scaleX)));
+
+  const entryTile = { gx: 0, gy: entryGy };
+  const startFocusTile = { gx: focusGx, gy: entryGy };
   const initialRoads = [];
-  for (let gx = 0; gx <= 8; gx++) {
-    initialRoads.push({ gx, gy: 36 });
+  for (let gx = 0; gx <= roadEndGx; gx++) {
+    initialRoads.push({ gx, gy: entryGy });
   }
 
-  // Pass 1 : Géographie hellénique 80×80 (baie égéenne, péninsule, îlots, vallée fertile, 3 massifs)
+  // Pass 1 : Géographie hellénique dynamique (baie égéenne, péninsule, îlots, vallée fertile, 3 massifs)
   for (let gy = 0; gy < height; gy++) {
+    const ny = gy * invScaleY;
     for (let gx = 0; gx < width; gx++) {
+      const nx = gx * invScaleX;
       const idx = gy * width + gx;
-      const macroNoise = fbm2D(gx * 0.055, gy * 0.055, seed);
-      const midNoise = smoothNoise2D(gx * 0.12 + 9.2, gy * 0.12 + 4.7, seed + 7);
-      const fineNoise = smoothNoise2D(gx * 0.24 + 27.1, gy * 0.24 + 19.3, seed + 19);
+      const macroNoise = fbm2D(nx * 0.055, ny * 0.055, seed);
+      const midNoise = smoothNoise2D(nx * 0.12 + 9.2, ny * 0.12 + 4.7, seed + 7);
+      const fineNoise = smoothNoise2D(nx * 0.24 + 27.1, ny * 0.24 + 19.3, seed + 19);
       const noise = macroNoise * 0.62 + midNoise * 0.26 + fineNoise * 0.12;
 
       // Teinte douce à grande échelle pour éviter tout aspect damier
       const tint = Math.max(
         0,
-        Math.min(1, smoothNoise2D(gx * 0.07 + 3.1, gy * 0.07 + 8.4, seed + 41) * 0.72 + midNoise * 0.28)
+        Math.min(1, smoothNoise2D(nx * 0.07 + 3.1, ny * 0.07 + 8.4, seed + 41) * 0.72 + midNoise * 0.28)
       );
 
       // 1. Grande baie de la Mer Égée (Sud & Sud-Est)
       const baseCoast =
         65.5 -
-        Math.sin(gx * 0.095 + 0.4) * 4.2 -
-        Math.max(0, gx - 52) * 0.62 +
+        Math.sin(nx * 0.095 + 0.4) * 4.2 -
+        Math.max(0, nx - 52) * 0.62 +
         (macroNoise - 0.5) * 6.5;
 
       // Grande baie navigable au centre-sud
-      const bayDist = Math.hypot((gx - 35) / 14.5, (gy - 66.5) / 8.8);
+      const bayDist = Math.hypot((nx - 35) / 14.5, (ny - 66.5) / 8.8);
       // Crique portuaire naturelle à l'est de la péninsule
-      const harborDist = Math.hypot((gx - 62) / 6.8, (gy - 55.5) / 6.2);
+      const harborDist = Math.hypot((nx - 62) / 6.8, (ny - 55.5) / 6.2);
       // Bordure maritime Est-Sud-Est
-      const eastSea = gx >= 71 + (macroNoise - 0.5) * 4.2 && gy >= 44 + (midNoise - 0.5) * 3.5;
+      const eastSea = nx >= 71 + (macroNoise - 0.5) * 4.2 && ny >= 44 + (midNoise - 0.5) * 3.5;
 
-      let isWater = gy >= baseCoast || bayDist < 1.0 || harborDist < 1.0 || eastSea;
+      let isWater = ny >= baseCoast || bayDist < 1.0 || harborDist < 1.0 || eastSea;
 
       // Péninsule panoramique s'avançant dans la mer (Sud-Est, idéale pour sanctuaire / quartier noble)
-      const penDist = Math.hypot((gx - 50.5) / 7.2, (gy - 60.5) / 7.8);
+      const penDist = Math.hypot((nx - 50.5) / 7.2, (ny - 60.5) / 7.8);
       if (penDist + (midNoise - 0.5) * 0.32 < 1.0) {
         isWater = false;
       }
 
       // 3 îlots méditerranéens au large
-      const islet1 = Math.hypot((gx - 28) / 3.4, (gy - 73.5) / 2.9) + (fineNoise - 0.5) * 0.28;
-      const islet2 = Math.hypot((gx - 60.5) / 3.8, (gy - 72.5) / 3.2) + (fineNoise - 0.5) * 0.28;
-      const islet3 = Math.hypot((gx - 74) / 2.8, (gy - 62) / 2.5) + (fineNoise - 0.5) * 0.25;
+      const islet1 = Math.hypot((nx - 28) / 3.4, (ny - 73.5) / 2.9) + (fineNoise - 0.5) * 0.28;
+      const islet2 = Math.hypot((nx - 60.5) / 3.8, (ny - 72.5) / 3.2) + (fineNoise - 0.5) * 0.28;
+      const islet3 = Math.hypot((nx - 74) / 2.8, (ny - 62) / 2.5) + (fineNoise - 0.5) * 0.25;
       const onIslet = islet1 < 1.0 || islet2 < 1.0 || islet3 < 1.0;
       if (onIslet) {
         isWater = false;
@@ -105,10 +114,10 @@ export function generateMap(seed = DEFAULT_SEED) {
       if (isWater) {
         terrain = TERRAIN.WATER;
       } else {
-        // 2. Vaste vallée fertile alluviale en croissant (Centre-Sud / Ouest-Centre, ~240-310 tuiles)
-        const curveY = 49.5 + Math.sin((gx - 12) * 0.14) * 3.2;
-        const fdx = (gx - 25.5) / 14.5;
-        const fdy = (gy - curveY) / 5.4;
+        // 2. Vaste vallée fertile alluviale en croissant (Centre-Sud / Ouest-Centre)
+        const curveY = 49.5 + Math.sin((nx - 12) * 0.14) * 3.2;
+        const fdx = (nx - 25.5) / 14.5;
+        const fdy = (ny - curveY) / 5.4;
         const fertileDist = fdx * fdx + fdy * fdy + (macroNoise - 0.5) * 0.45;
         if (fertileDist < 1.0 && !onIslet) {
           terrain = TERRAIN.FERTILE;
@@ -116,18 +125,18 @@ export function generateMap(seed = DEFAULT_SEED) {
 
         // 3. Massifs calcaires & gisements de marbre du Pentélique
         // 3a. Grand massif principal au Nord-Est
-        const neDx = (gx - 62.5) / 11.8;
-        const neDy = (gy - 15.5) / 11.2;
+        const neDx = (nx - 62.5) / 11.8;
+        const neDy = (ny - 15.5) / 11.2;
         const neDist = neDx * neDx + neDy * neDy + (macroNoise - 0.5) * 0.48;
 
         // 3b. Contrefort rocheux au Nord-Ouest
-        const nwDx = (gx - 15.5) / 7.8;
-        const nwDy = (gy - 10.5) / 6.6;
+        const nwDx = (nx - 15.5) / 7.8;
+        const nwDy = (ny - 10.5) / 6.6;
         const nwDist = nwDx * nwDx + nwDy * nwDy + (macroNoise - 0.5) * 0.44;
 
         // 3c. Promontoire calcaire secondaire à l'Est
-        const eDx = (gx - 68.5) / 6.6;
-        const eDy = (gy - 35.5) / 6.2;
+        const eDx = (nx - 68.5) / 6.6;
+        const eDy = (ny - 35.5) / 6.2;
         const eDist = eDx * eDx + eDy * eDy + (midNoise - 0.5) * 0.42;
 
         // 3d. Piton rocheux sur l'îlot 1 et l'îlot 3
@@ -171,13 +180,18 @@ export function generateMap(seed = DEFAULT_SEED) {
         detailSeed,
         treeKind: rng.next() < 0.52 ? 'cypress' : 'olive',
         treeCount: 2 + Math.floor(rng.next() * 3),
+        hasFish: false,
+        hasGame: false,
       };
     }
   }
 
-  // Garantir la plaine de départ dégagée autour de la route royale (gx ∈ [0..26], gy ∈ [26..44])
-  for (let gy = 26; gy <= 44; gy++) {
-    for (let gx = 0; gx <= 26; gx++) {
+  // Garantir la plaine de départ dégagée autour de la route royale
+  const plainMaxX = Math.min(width - 1, Math.round(26 * scaleX));
+  const plainMinY = Math.max(0, Math.round(26 * scaleY));
+  const plainMaxY = Math.min(height - 1, Math.round(44 * scaleY));
+  for (let gy = plainMinY; gy <= plainMaxY; gy++) {
+    for (let gx = 0; gx <= plainMaxX; gx++) {
       const t = tiles[gy * width + gx];
       if (isRockTerrain(t.terrain)) {
         t.terrain = TERRAIN.GRASS;
@@ -263,15 +277,19 @@ export function generateMap(seed = DEFAULT_SEED) {
   }
 
   // Pass 4 : Bosquets méditerranéens organiques (cyprès & oliviers) hors plaine de départ
+  const treeClearMinY = Math.max(0, Math.round(28 * scaleY));
+  const treeClearMaxY = Math.min(height - 1, Math.round(42 * scaleY));
   for (let gy = 0; gy < height; gy++) {
+    const ny = gy * invScaleY;
     for (let gx = 0; gx < width; gx++) {
+      const nx = gx * invScaleX;
       const tile = tiles[gy * width + gx];
       if (tile.terrain !== TERRAIN.GRASS) continue;
       // Garder la grande plaine de départ et la route royale bien dégagées
-      if (gx <= 26 && gy >= 28 && gy <= 42) continue;
+      if (gx <= plainMaxX && gy >= treeClearMinY && gy <= treeClearMaxY) continue;
 
-      const groveA = smoothNoise2D(gx * 0.14 + 31.4, gy * 0.14 + 5.2, seed + 23);
-      const groveB = smoothNoise2D(gx * 0.28 + 11.8, gy * 0.28 + 43.1, seed + 37);
+      const groveA = smoothNoise2D(nx * 0.14 + 31.4, ny * 0.14 + 5.2, seed + 23);
+      const groveB = smoothNoise2D(nx * 0.28 + 11.8, ny * 0.28 + 43.1, seed + 37);
       const nearRock = hasNeighborMatch(gx, gy, (nt) => isRockTerrain(nt.terrain), 2);
       const threshold = nearRock ? 0.57 : 0.64;
 
@@ -408,6 +426,67 @@ export function generateMap(seed = DEFAULT_SEED) {
         tile.moisture = Math.max(0, Math.min(1, m));
       }
     }
+  }
+
+  // Pass 7 : Bancs de poissons côtiers (hasFish) & hardes de gibier en lisière de forêt (hasGame)
+  const fishCandidates = [];
+  const gameCandidates = [];
+  for (let gy = 0; gy < height; gy++) {
+    for (let gx = 0; gx < width; gx++) {
+      const tile = tiles[gy * width + gx];
+      if (
+        (tile.terrain === TERRAIN.COAST || tile.terrain === TERRAIN.WATER) &&
+        tile.waterDepth >= 1 &&
+        tile.waterDepth <= 2
+      ) {
+        fishCandidates.push(tile);
+      } else if (
+        tile.terrain === TERRAIN.GRASS &&
+        !(gx <= plainMaxX && gy >= treeClearMinY && gy <= treeClearMaxY) &&
+        hasNeighborMatch(gx, gy, (nt) => nt.terrain === TERRAIN.TREES, 2)
+      ) {
+        gameCandidates.push(tile);
+      }
+    }
+  }
+
+  const pickSpacedNodes = (candidates, targetCount, minSpacing) => {
+    const picked = [];
+    if (candidates.length === 0) return picked;
+    // Mélange déterministe (Fisher-Yates partiel)
+    const pool = candidates.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    for (const cand of pool) {
+      if (picked.length >= targetCount) break;
+      let tooClose = false;
+      for (const p of picked) {
+        if (Math.hypot(cand.gx - p.gx, cand.gy - p.gy) < minSpacing) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (!tooClose) {
+        picked.push(cand);
+      }
+    }
+    return picked;
+  };
+
+  const targetFish = Math.max(12, Math.min(24, Math.round(22 * Math.sqrt(scaleX * scaleY))));
+  const targetGame = Math.max(12, Math.min(24, Math.round(22 * Math.sqrt(scaleX * scaleY))));
+  const minFishSpacing = Math.max(3, Math.round(4 * Math.sqrt(scaleX * scaleY)));
+  const minGameSpacing = Math.max(4, Math.round(5 * Math.sqrt(scaleX * scaleY)));
+
+  for (const ft of pickSpacedNodes(fishCandidates, targetFish, minFishSpacing)) {
+    ft.hasFish = true;
+  }
+  for (const gt of pickSpacedNodes(gameCandidates, targetGame, minGameSpacing)) {
+    gt.hasGame = true;
   }
 
   return {

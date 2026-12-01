@@ -1,7 +1,7 @@
 import { TERRAIN } from '../data/constants.js';
 import { computeRoadMask, hasRoadblock, isRoadTile } from '../engine/pathfinding.js';
 import { gridToWorld, HALF_H, HALF_W } from './iso.js';
-import { drawRoadTile, drawTerrainProp, drawTerrainTile } from './sprites.js';
+import { drawRoadTile, drawTerrainProp, drawTerrainTile, drawWildGameHerd } from './sprites.js';
 import { drawBuilding, drawBuildingOverlays, getStaticBuildingCacheKey } from './buildingSprites.js';
 
 export const CHUNK_SIZE = 512;
@@ -330,6 +330,7 @@ export class TerrainChunkCache {
 
     const treeTiles = [];
     const rockTiles = [];
+    const gameTiles = [];
     let hasAnyTile = false;
 
     // Vérifier d'abord si au moins une tuile intersecte ce chunk (évite d'allouer hors du losange)
@@ -400,6 +401,9 @@ export class TerrainChunkCache {
               treeTiles.push(tile);
             }
           }
+          if (tile.hasGame) {
+            gameTiles.push(tile);
+          }
         }
       }
     }
@@ -410,6 +414,13 @@ export class TerrainChunkCache {
       cctx.lineJoin = 'round';
       for (let i = 0; i < rockTiles.length; i++) {
         drawTerrainProp(cctx, rockTiles[i], chunkCam, sim);
+      }
+    }
+
+    // Passe C : Hardes de gibier sauvage (tile.hasGame)
+    if (gameTiles.length > 0) {
+      for (let i = 0; i < gameTiles.length; i++) {
+        drawWildGameHerd(cctx, gameTiles[i], chunkCam);
       }
     }
 
@@ -607,6 +618,27 @@ function getWaterAnimTiles(sim) {
   return list;
 }
 
+function getFishTiles(sim) {
+  if (sim._fishTilesCache) return sim._fishTilesCache;
+  const list = [];
+  const tiles = sim.tiles;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (!t.hasFish || (t.terrain !== TERRAIN.WATER && t.terrain !== TERRAIN.COAST)) continue;
+    const gx = t.gx;
+    const gy = t.gy;
+    list.push({
+      gx,
+      gy,
+      wx: (gx - gy) * HALF_W,
+      wy: (gx + gy) * HALF_H,
+      phase: gx * 1.13 + gy * 0.87,
+    });
+  }
+  sim._fishTilesCache = list;
+  return list;
+}
+
 // Tampons numériques réutilisés à chaque frame (zéro allocation d'objets {sx, sy})
 const _secondaryFoam = [];
 const _shallowWaves = [];
@@ -800,6 +832,57 @@ export function drawWaterAnimations(ctx, sim, cam, animTime) {
         ctx.quadraticCurveTo(sx, sy - 1.3 * z, sx + 4.8 * z, sy + 0.2 * z);
       }
       ctx.stroke();
+    }
+  }
+
+  // 3. Bancs de poissons animés (tile.hasFish) : silhouettes bleu-argent & rides concentriques
+  if (z >= 0.35) {
+    const fishTiles = getFishTiles(sim);
+    for (let i = 0; i < fishTiles.length; i++) {
+      const ft = fishTiles[i];
+      if (ft.wx < minWx || ft.wx > maxWx || ft.wy < minWy || ft.wy > maxWy) continue;
+      const csx = (ft.wx - camX) * z + halfW;
+      const csy = (ft.wy - camY) * z + halfH;
+      const ph = animTime * 2.1 + ft.phase;
+
+      // Rides concentriques douces
+      const rPulse = (ph * 0.45) % 1;
+      ctx.strokeStyle = `rgba(220, 248, 255, ${((1 - rPulse) * 0.48).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.7, 1.05 * z);
+      ctx.beginPath();
+      ctx.ellipse(csx, csy, (5.5 + rPulse * 9.5) * z, (2.6 + rPulse * 4.5) * z, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3 silhouettes de poissons tournoyant sous la surface
+      for (let f = 0; f < 3; f++) {
+        const ang = ph * 0.85 + f * 2.094;
+        const fx = csx + Math.cos(ang) * 7.8 * z;
+        const fy = csy + Math.sin(ang) * 3.6 * z;
+        const dir = -Math.sin(ang) >= 0 ? 1 : -1;
+        ctx.fillStyle = f === 0 ? 'rgba(18, 66, 86, 0.72)' : 'rgba(26, 84, 102, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 3.0 * z, 1.15 * z, dir * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // Queue
+        ctx.beginPath();
+        ctx.moveTo(fx - dir * 2.6 * z, fy);
+        ctx.lineTo(fx - dir * 4.4 * z, fy - 1.1 * z);
+        ctx.lineTo(fx - dir * 4.4 * z, fy + 1.1 * z);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Petit poisson argenté sautant périodiquement hors de l'eau
+      const jumpCycle = (ph * 0.38) % 1;
+      if (jumpCycle < 0.28) {
+        const jt = jumpCycle / 0.28;
+        const jx = csx + (jt - 0.5) * 8.5 * z;
+        const jy = csy - Math.sin(jt * Math.PI) * 6.5 * z;
+        ctx.fillStyle = '#dceef6';
+        ctx.beginPath();
+        ctx.ellipse(jx, jy, 2.3 * z, 0.9 * z, (jt - 0.5) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

@@ -237,7 +237,8 @@ export class GameRenderer {
             !sim.getBuildingAt(gx, gy) &&
             (tile.terrain === TERRAIN.ROCK ||
               tile.terrain === TERRAIN.MARBLE ||
-              tile.terrain === TERRAIN.TREES)
+              tile.terrain === TERRAIN.TREES ||
+              tile.hasGame)
           ) {
             renderItems.push({
               kind: 'prop',
@@ -391,11 +392,6 @@ export class GameRenderer {
     if (!hover || !isInBounds(sim, hover.gx, hover.gy)) return;
 
     if (tool === 'select') {
-      const d = getFootprintDiamond(hover.gx, hover.gy, 1, 1, cam);
-      ctx.strokeStyle = 'rgba(255, 248, 226, 0.6)';
-      ctx.lineWidth = Math.max(1, 1.4 * cam.zoom);
-      strokeDiamond(ctx, d);
-      ctx.stroke();
       return;
     }
 

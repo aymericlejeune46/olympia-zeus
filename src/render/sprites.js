@@ -1295,6 +1295,108 @@ export function drawTerrainProp(ctx, tile, cam, sim = null) {
       }
     }
   }
+
+  if (tile.hasGame && (!sim || !sim.getBuildingAt(tile.gx, tile.gy))) {
+    drawWildGameHerd(ctx, tile, cam);
+  }
+}
+
+/**
+ * Harde de gibier méditerranéen (sangliers sauvages & daims) paissant sur les tuiles `tile.hasGame`.
+ */
+export function drawWildGameHerd(ctx, tile, cam) {
+  const z = cam.zoom;
+  const center = gridToScreen(tile.gx, tile.gy, cam);
+  const seed = tile.detailSeed ?? ((tile.gx * 73856093) ^ (tile.gy * 19349663));
+  const isDeer = seedRand(seed, 191) > 0.48;
+  const count = 2 + (seedRand(seed, 192) > 0.55 ? 1 : 0);
+
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const ox = (seedRand(seed, 200 + i * 7) - 0.5) * 22 * z;
+    const oy = (seedRand(seed, 201 + i * 7) - 0.5) * 9 * z;
+    const dir = seedRand(seed, 202 + i * 7) > 0.5 ? 1 : -1;
+    const sc = (0.85 + seedRand(seed, 203 + i * 7) * 0.25) * z;
+    const px = center.sx + ox;
+    const py = center.sy + oy;
+
+    // Ombre douce au sol
+    ctx.fillStyle = 'rgba(20, 34, 44, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(px + 0.8 * sc, py + 1.4 * sc, 4.4 * sc, 1.9 * sc, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pattes
+    ctx.strokeStyle = isDeer ? '#5a3d24' : '#3a2b20';
+    ctx.lineWidth = Math.max(0.7, 1.05 * sc);
+    ctx.beginPath();
+    ctx.moveTo(px - 2.2 * sc, py - 0.8 * sc);
+    ctx.lineTo(px - 2.4 * sc, py + 1.6 * sc);
+    ctx.moveTo(px + 1.8 * sc, py - 0.8 * sc);
+    ctx.lineTo(px + 2.0 * sc, py + 1.6 * sc);
+    ctx.stroke();
+
+    if (isDeer) {
+      // Daim méditerranéen (pelage fauve-doré, cou fin, bois ramifiés)
+      ctx.fillStyle = '#a87442';
+      ctx.beginPath();
+      ctx.ellipse(px, py - 1.8 * sc, 3.8 * sc, 2.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c99762';
+      ctx.beginPath();
+      ctx.ellipse(px - dir * 0.4 * sc, py - 2.3 * sc, 2.4 * sc, 1.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cou & tête
+      const hx = px + dir * 3.6 * sc;
+      const hy = py - 4.4 * sc;
+      ctx.strokeStyle = '#9b6838';
+      ctx.lineWidth = Math.max(1.1, 1.7 * sc);
+      ctx.beginPath();
+      ctx.moveTo(px + dir * 2.4 * sc, py - 2.2 * sc);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = '#9b6838';
+      ctx.beginPath();
+      ctx.ellipse(hx + dir * 0.6 * sc, hy, 1.6 * sc, 1.1 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Petits bois sur le mâle (i === 0)
+      if (i === 0 && z >= 0.55) {
+        ctx.strokeStyle = '#6b4c2d';
+        ctx.lineWidth = Math.max(0.55, 0.8 * sc);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy - 0.8 * sc);
+        ctx.lineTo(hx - dir * 0.6 * sc, hy - 3.0 * sc);
+        ctx.moveTo(hx, hy - 1.5 * sc);
+        ctx.lineTo(hx + dir * 1.1 * sc, hy - 2.8 * sc);
+        ctx.stroke();
+      }
+    } else {
+      // Sanglier sauvage (pelage brun-châtaigne, crinière sombre, petites défenses ivoire)
+      ctx.fillStyle = '#684a34';
+      ctx.beginPath();
+      ctx.ellipse(px, py - 1.6 * sc, 4.0 * sc, 2.4 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4c3424';
+      ctx.beginPath();
+      ctx.ellipse(px + dir * 0.4 * sc, py - 2.6 * sc, 2.8 * sc, 1.0 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Groin & tête
+      const hx = px + dir * 3.5 * sc;
+      const hy = py - 1.4 * sc;
+      ctx.fillStyle = '#5c402c';
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, 1.8 * sc, 1.4 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Défense ivoire
+      ctx.strokeStyle = '#f2ead4';
+      ctx.lineWidth = Math.max(0.55, 0.85 * sc);
+      ctx.beginPath();
+      ctx.moveTo(hx + dir * 1.1 * sc, hy + 0.3 * sc);
+      ctx.lineTo(hx + dir * 2.1 * sc, hy - 0.7 * sc);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // ============================================================================

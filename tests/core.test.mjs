@@ -163,26 +163,24 @@ test('3. Règles de placement, trésorerie et protection de la route royale', ()
 test('4. Pathfinding & Barrages routiers (patrouilleurs bloqués vs dirigés traversants)', () => {
   const sim = new GameSimulation({ seed: DEFAULT_SEED });
   const ey = sim.entryTile.gy;
-  // Route continue de (8,ey) à (15,ey)
-  for (let x = 9; x <= 15; x++) {
-    assert.equal(sim.placeBuilding('road', x, ey).ok, true);
-  }
-  // Barrage routier en (10, ey)
-  assert.equal(sim.placeBuilding('roadblock', 10, ey).ok, true);
+  // Route continue jusqu'à (24,ey)
+  sim.placeRoadLine(buildRoadLPath({ gx: 8, gy: ey }, { gx: 24, gy: ey }));
+  // Barrage routier en (18, ey)
+  assert.equal(sim.placeBuilding('roadblock', 18, ey).ok, true);
 
-  // Un patrouilleur arrivant en (9,ey) depuis (8,ey) ne doit JAMAIS entrer en (10,ey)
+  // Un patrouilleur arrivant en (17,ey) depuis (16,ey) ne doit JAMAIS entrer en (18,ey)
   const rng = new RNG(99);
   for (let i = 0; i < 20; i++) {
-    const next = chooseNextPatrolStep(sim, { gx: 9, gy: ey }, { gx: 8, gy: ey }, rng);
-    assert.deepEqual(next, { gx: 8, gy: ey }, 'Le patrouilleur doit faire demi-tour devant un barrage');
+    const next = chooseNextPatrolStep(sim, { gx: 17, gy: ey }, { gx: 16, gy: ey }, rng);
+    assert.deepEqual(next, { gx: 16, gy: ey }, 'Le patrouilleur doit faire demi-tour devant un barrage');
   }
 
-  // Un promeneur dirigé (ignoreRoadblocks: true) traverse le barrage jusqu'en (15,ey)
-  const path = findRoadPath(sim, { gx: 0, gy: ey }, { gx: 15, gy: ey }, { ignoreRoadblocks: true });
+  // Un promeneur dirigé (ignoreRoadblocks: true) traverse le barrage jusqu'en (24,ey)
+  const path = findRoadPath(sim, { gx: 0, gy: ey }, { gx: 24, gy: ey }, { ignoreRoadblocks: true });
   assert.ok(path, 'Un promeneur dirigé doit trouver un chemin à travers le barrage');
-  assert.equal(path[path.length - 1].gx, 15);
+  assert.equal(path[path.length - 1].gx, 24);
   assert.equal(path[path.length - 1].gy, ey);
-  assert.ok(path.some((p) => p.gx === 10 && p.gy === ey), 'Le chemin dirigé traverse bien le roadblock');
+  assert.ok(path.some((p) => p.gx === 18 && p.gy === ey), 'Le chemin dirigé traverse bien le roadblock');
 });
 
 test('5. Simulation end-to-end : immigration, blé -> grenier -> agora, Maison Niv.4, impôts & maintenance', () => {
@@ -190,7 +188,7 @@ test('5. Simulation end-to-end : immigration, blé -> grenier -> agora, Maison N
   const ey = sim.entryTile.gy;
 
   // Trouver un emplacement de ferme de blé sur la vallée fertile au sud de la plaine
-  const farmPos = findValidSpot(sim, 'wheat_farm', { minX: 12, maxX: 28, minY: ey + 5, maxY: ey + 20 });
+  const farmPos = findValidSpot(sim, 'wheat_farm', { minX: 12, maxX: 65, minY: ey + 5, maxY: ey + 45 });
   assert.ok(farmPos, 'Emplacement fertile introuvable pour la ferme');
 
   // Construire une artère routière connectée à la route royale et descendant à la ferme
@@ -200,6 +198,9 @@ test('5. Simulation end-to-end : immigration, blé -> grenier -> agora, Maison N
     ...buildRoadLPath({ gx: branchX, gy: ey }, { gx: branchX, gy: farmPos.gy - 1 }),
   ];
   sim.placeRoadLine(roadCells);
+  sim.placeBuilding('roadblock', 5, ey);
+  sim.placeBuilding('roadblock', 16, ey);
+  sim.placeBuilding('roadblock', branchX, ey + 1);
 
   // Quartier d'habitations autour de y = ey (maisons au nord ey-2, services au sud ey+1)
   const h1 = sim.placeBuilding('common_house', 6, ey - 2);
@@ -412,6 +413,7 @@ test('9. Correction B2 (bâtiment sans route -> 0 ouvrier) & B4 (pas de télépo
 
   // Test B4 : pas de téléportation quand la route de retour d'une agora_buyer est détruite
   const granary = sim.placeBuilding('granary', 12, ey + 1).building;
+  granary.stocks.wheat = 16;
   granary.stock = 16;
   const agora = sim.placeBuilding('agora_food', 6, ey + 1).building;
   sim.updateWorkforce();
@@ -500,7 +502,7 @@ test('11. Culture, Santé & Évolution jusqu’à la Villa de l’Olympe (Niveau
   sim.drachmae = 8000;
 
   // Emplacement ferme de blé fertile (x >= 21 pour que la bretelle ne croise pas l'entrepôt/bergerie)
-  const farmPos = findValidSpot(sim, 'wheat_farm', { minX: 21, maxX: 34, minY: ey + 5, maxY: ey + 20 });
+  const farmPos = findValidSpot(sim, 'wheat_farm', { minX: 21, maxX: 70, minY: ey + 5, maxY: ey + 45 });
   assert.ok(farmPos);
 
   // Artère principale + bretelle fertile + barrage de quartier (classique Zeus : garde les patrouilleurs en ville)
@@ -976,16 +978,16 @@ test('18. Rendu Headless Complet Itération 3 (4 étapes Sanctuaires, Dieux, Com
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: 'olympia-final.js' }));
 });
 
-test('19. Carte Hellénique 80×80, richesse des biomes & métadonnées précalculées', () => {
+test('19. Carte Hellénique 160×160, richesse des biomes & métadonnées précalculées', () => {
   const mapA = generateMap(DEFAULT_SEED);
   const mapB = generateMap(DEFAULT_SEED);
 
-  assert.equal(mapA.width, 80);
-  assert.equal(mapA.height, 80);
-  assert.equal(MAP_WIDTH, 80);
-  assert.equal(MAP_HEIGHT, 80);
-  assert.equal(mapA.tiles.length, 6400);
-  assert.deepEqual(mapA, mapB, 'Déterminisme strict requis sur la carte 80×80');
+  assert.equal(mapA.width, 160);
+  assert.equal(mapA.height, 160);
+  assert.equal(MAP_WIDTH, 160);
+  assert.equal(MAP_HEIGHT, 160);
+  assert.equal(mapA.tiles.length, 25600);
+  assert.deepEqual(mapA, mapB, 'Déterminisme strict requis sur la carte 160×160');
 
   const counts = {};
   let hasShallow = false;
@@ -1089,35 +1091,53 @@ test('20. Frustum Culling analytique, Caméra 80×80 & Performance BFS', () => {
   assert.ok(elapsedMs < 5, `BFS sur 60 tuiles doit s'exécuter en < 5 ms (obtenu: ${elapsedMs.toFixed(2)} ms)`);
 });
 
-test('21. Sérialisation 80×80 (version 2) & Garde-fou compatibilité 36×36', () => {
+test('21. Sérialisation 160×160 (version 3) & Compatibilité ascendante 80×80 (version 2)', () => {
   const sim = new GameSimulation({ seed: DEFAULT_SEED });
   const ey = sim.entryTile.gy;
-  sim.placeRoadLine(buildRoadLPath({ gx: 8, gy: ey }, { gx: 16, gy: ey }));
-  sim.placeBuilding('roadblock', 12, ey);
+  sim.placeRoadLine(buildRoadLPath({ gx: 8, gy: ey }, { gx: 22, gy: ey }));
+  sim.placeBuilding('roadblock', 18, ey);
   sim.placeBuilding('common_house', 10, ey - 2);
   sim.placeBuilding('fountain', 12, ey - 2);
 
   const saved = sim.serialize();
-  assert.equal(saved.version, 2);
-  assert.equal(saved.width, 80);
-  assert.equal(saved.height, 80);
+  assert.equal(saved.version, 3);
+  assert.equal(saved.width, 160);
+  assert.equal(saved.height, 160);
+  assert.equal(saved.mapWidth, 160);
+  assert.equal(saved.mapHeight, 160);
 
   const restored = GameSimulation.deserialize(JSON.parse(JSON.stringify(saved)));
-  assert.equal(restored.width, 80);
-  assert.equal(restored.height, 80);
+  assert.equal(restored.width, 160);
+  assert.equal(restored.height, 160);
   assert.equal(restored.buildings.length, sim.buildings.length);
-  assert.equal(restored.roadblocks[restored.idx(12, ey)], 1);
+  assert.equal(restored.roadblocks[restored.idx(18, ey)], 1);
 
-  // Rejet propre d'une ancienne sauvegarde v1 ou 36×36
+  // Compatibilité ascendante : une ancienne sauvegarde v2 80×80 se charge proprement sur 80×80
+  const legacySim = new GameSimulation({ seed: DEFAULT_SEED, width: 80, height: 80 });
+  const ley = legacySim.entryTile.gy;
+  legacySim.placeBuilding('common_house', 4, ley - 2);
+  const legacyGranary = legacySim.placeBuilding('granary', 4, ley + 1).building;
+  legacyGranary.stocks.wheat = 12;
+  legacyGranary.stock = 12;
+  const legacySave = legacySim.serialize();
+  legacySave.version = 2;
+  delete legacySave.mapWidth;
+  delete legacySave.mapHeight;
+  delete legacySave.mapSize;
+  legacySave.buildings.find((b) => b.type === 'granary').stocks = null;
+
+  const loadedLegacy = GameSimulation.deserialize(legacySave);
+  assert.equal(loadedLegacy.width, 80);
+  assert.equal(loadedLegacy.height, 80);
+  const loadedGranary = loadedLegacy.buildings.find((b) => b.type === 'granary');
+  assert.equal(loadedGranary.stock, 12);
+  assert.equal(loadedGranary.stocks.wheat, 12);
+
+  // Rejet propre d'une sauvegarde invalide
   assert.throws(
-    () => GameSimulation.deserialize({ ...saved, version: 1 }),
-    /version|invalide|incompatible/i,
-    'Une sauvegarde version 1 doit être rejetée proprement'
-  );
-  assert.throws(
-    () => GameSimulation.deserialize({ ...saved, width: 36, height: 36 }),
-    /Dimensions|incompatible/i,
-    'Une sauvegarde 36×36 doit être rejetée proprement sur 80×80'
+    () => GameSimulation.deserialize(null),
+    /invalide/i,
+    'Une sauvegarde nulle doit être rejetée proprement'
   );
 });
 

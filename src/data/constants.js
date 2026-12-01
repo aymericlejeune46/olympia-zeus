@@ -1,6 +1,6 @@
-export const MAP_WIDTH = 80;
-export const MAP_HEIGHT = 80;
-export const GRID_SIZE = 80;
+export const MAP_WIDTH = 160;
+export const MAP_HEIGHT = 160;
+export const GRID_SIZE = 160;
 export const TILE_W = 64;
 export const TILE_H = 32;
 
@@ -25,10 +25,18 @@ export const TERRAIN = {
 
 export const RESOURCE = {
   WHEAT: 'wheat',
+  FISH: 'fish',
+  GAME: 'game',
   WOOL: 'wool',
   OLIVE_OIL: 'olive_oil',
   MARBLE: 'marble',
 };
+
+export const FOOD_RESOURCES = [
+  RESOURCE.WHEAT,
+  RESOURCE.FISH,
+  RESOURCE.GAME,
+];
 
 export const STOREHOUSE_RESOURCES = [
   RESOURCE.WOOL,
@@ -36,11 +44,13 @@ export const STOREHOUSE_RESOURCES = [
   RESOURCE.MARBLE,
 ];
 
-// 3 quais dédiés de 8 unités (Laine, Huile, Marbre) + 1 quai partagé de 8 unités = 32 au total
-export const STOREHOUSE_BAY_RESERVE = 8;
+// 3 quais dédiés de 10 unités (Laine, Huile, Marbre) + 1 quai partagé de 10 unités = 40 au total
+export const STOREHOUSE_BAY_RESERVE = 10;
 
 export const RESOURCE_LABELS = {
   [RESOURCE.WHEAT]: 'Blé',
+  [RESOURCE.FISH]: 'Poisson',
+  [RESOURCE.GAME]: 'Gibier',
   [RESOURCE.WOOL]: 'Laine',
   [RESOURCE.OLIVE_OIL]: 'Huile d’olive',
   [RESOURCE.MARBLE]: 'Marbre',
