@@ -146,16 +146,26 @@ export class MinimapRenderer {
     const halfDotW = dotW * 0.5;
     const halfDotH = dotH * 0.5;
 
-    // 1. Routes (parcours direct du Uint8Array avec 1 seul fillStyle)
-    const roads = sim.roads;
+    // 1. Routes (parcours parcimonieux de sim.roadIndices au lieu de 25 600 cases sur 160×160)
     ctx.fillStyle = '#e6dcc6';
-    for (let gy = 0; gy < sh; gy++) {
-      const rowOff = gy * sw;
-      for (let gx = 0; gx < sw; gx++) {
-        if (roads[rowOff + gx] === 1) {
-          const mx = cx + (gx - gy) * scaleX - halfDotW;
-          const my = padY + (gx + gy) * scaleY - halfDotH;
-          ctx.fillRect(mx, my, dotW, dotH);
+    if (sim.roadIndices && sim.roadIndices.size !== undefined) {
+      for (const idx of sim.roadIndices) {
+        const gy = (idx / sw) | 0;
+        const gx = idx - gy * sw;
+        const mx = cx + (gx - gy) * scaleX - halfDotW;
+        const my = padY + (gx + gy) * scaleY - halfDotH;
+        ctx.fillRect(mx, my, dotW, dotH);
+      }
+    } else {
+      const roads = sim.roads;
+      for (let gy = 0; gy < sh; gy++) {
+        const rowOff = gy * sw;
+        for (let gx = 0; gx < sw; gx++) {
+          if (roads[rowOff + gx] === 1) {
+            const mx = cx + (gx - gy) * scaleX - halfDotW;
+            const my = padY + (gx + gy) * scaleY - halfDotH;
+            ctx.fillRect(mx, my, dotW, dotH);
+          }
         }
       }
     }

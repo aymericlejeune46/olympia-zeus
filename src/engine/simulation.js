@@ -248,12 +248,15 @@ export class GameSimulation {
       : { gx: Math.min(this.width - 1, map.entryTile.gx + 12), gy: map.entryTile.gy };
 
     this.roads = new Uint8Array(this.width * this.height);
+    this.roadIndices = new Set();
     this.roadblocks = new Uint8Array(this.width * this.height);
     this.buildingGrid = new Array(this.width * this.height).fill(null);
     this.appealGrid = new Float32Array(this.width * this.height);
 
     for (const r of map.initialRoads) {
-      this.roads[r.gy * this.width + r.gx] = 1;
+      const idx = r.gy * this.width + r.gx;
+      this.roads[idx] = 1;
+      this.roadIndices.add(idx);
     }
 
     this.buildings = [];
@@ -640,7 +643,9 @@ export class GameSimulation {
         this._terrainBaseVersion++;
         clearedTrees = true;
       }
-      this.roads[this.idx(gx, gy)] = 1;
+      const roadIdx = this.idx(gx, gy);
+      this.roads[roadIdx] = 1;
+      this.roadIndices.add(roadIdx);
       this.refreshRoadAccess();
       if (clearedTrees) {
         this.recomputeGroveBonuses();
@@ -818,6 +823,7 @@ export class GameSimulation {
 
     if (this.roads[i] === 1) {
       this.roads[i] = 0;
+      this.roadIndices.delete(i);
       this.roadblocks[i] = 0;
       this.markTerrainDirty(gx - 1, gy - 1, gx + 1, gy + 1);
       this.handleRoadDemolished(gx, gy);
@@ -2540,6 +2546,7 @@ export class GameSimulation {
       onEvent: options.onEvent || null,
     });
     sim.roads.fill(0);
+    sim.roadIndices.clear();
     sim.roadblocks.fill(0);
     sim.buildingGrid.fill(null);
     sim.buildings = [];
@@ -2554,10 +2561,15 @@ export class GameSimulation {
     }
     if (Array.isArray(data.roads)) {
       for (const i of data.roads) {
-        if (i >= 0 && i < sim.roads.length) sim.roads[i] = 1;
+        if (i >= 0 && i < sim.roads.length) {
+          sim.roads[i] = 1;
+          sim.roadIndices.add(i);
+        }
       }
     }
-    sim.roads[sim.idx(sim.entryTile.gx, sim.entryTile.gy)] = 1;
+    const entryRoadIdx = sim.idx(sim.entryTile.gx, sim.entryTile.gy);
+    sim.roads[entryRoadIdx] = 1;
+    sim.roadIndices.add(entryRoadIdx);
 
     if (Array.isArray(data.roadblocks)) {
       for (const i of data.roadblocks) {

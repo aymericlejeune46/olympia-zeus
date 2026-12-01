@@ -7,6 +7,7 @@ import { drawBuilding, drawBuildingOverlays, getStaticBuildingCacheKey } from '.
 export const CHUNK_SIZE = 512;
 export const CHUNK_BLEED = 2;
 export const CHUNK_PAD = 48;
+export const MAX_CACHED_CHUNKS = 96;
 const CHUNK_PAD_BOTTOM = 64;
 
 export const TREE_ATLAS_W = 118;
@@ -398,7 +399,19 @@ export class TerrainChunkCache {
             const wx = (gx - gy) * HALF_W;
             const wy = (gx + gy) * HALF_H;
             if (wx >= worldX0 && wx < worldX1 && wy >= worldY0 && wy < worldY1) {
-              treeTiles.push(tile);
+              treeTiles.push({
+                kind: 'tree',
+                minX: tile.gx,
+                maxX: tile.gx + 1,
+                minY: tile.gy,
+                maxY: tile.gy + 1,
+                centerSum: tile.gx + tile.gy + 1.0,
+                isoSpanCenter: tile.gx - tile.gy,
+                isoSpanHalf: 1.0,
+                tile,
+                wx,
+                wy,
+              });
             }
           }
           if (tile.hasGame) {
@@ -435,9 +448,25 @@ export class TerrainChunkCache {
       ctx: cctx,
       treeTiles,
     };
+    this.chunks.delete(key);
     this.chunks.set(key, baked);
+    this._evictLruChunks();
     this.stats.chunksBaked++;
     return baked;
+  }
+
+  _evictLruChunks() {
+    while (this.chunks.size > MAX_CACHED_CHUNKS) {
+      const oldestKey = this.chunks.keys().next().value;
+      const oldest = this.chunks.get(oldestKey);
+      this.chunks.delete(oldestKey);
+      if (oldest && oldest.canvas) {
+        oldest.canvas.width = 0;
+        oldest.canvas.height = 0;
+        oldest.canvas = null;
+        oldest.ctx = null;
+      }
+    }
   }
 
   /**
@@ -513,13 +542,18 @@ export class TerrainChunkCache {
           chunk = this.bakeChunk(sim, cx, cy, null);
           bakesThisFrame++;
           if (!chunk) continue;
-        } else if (chunk.version !== sim.mapVersion || chunk.simRef !== sim) {
-          if (isChunkAffectedByChanges(chunk, sim)) {
-            chunk = this.bakeChunk(sim, cx, cy, chunk);
-            bakesThisFrame++;
-            if (!chunk) continue;
-          } else {
-            chunk.version = sim.mapVersion;
+        } else {
+          // Rafraîchit la position LRU (Map préserve l'ordre d'insertion)
+          this.chunks.delete(key);
+          this.chunks.set(key, chunk);
+          if (chunk.version !== sim.mapVersion || chunk.simRef !== sim) {
+            if (isChunkAffectedByChanges(chunk, sim)) {
+              chunk = this.bakeChunk(sim, cx, cy, chunk);
+              bakesThisFrame++;
+              if (!chunk) continue;
+            } else {
+              chunk.version = sim.mapVersion;
+            }
           }
         }
         if (chunk.empty) continue;
@@ -547,11 +581,9 @@ export class TerrainChunkCache {
         if (renderItems && chunk.treeTiles.length > 0) {
           const trees = chunk.treeTiles;
           for (let i = 0; i < trees.length; i++) {
-            const tile = trees[i];
-            const wx = (tile.gx - tile.gy) * HALF_W;
-            const wy = (tile.gx + tile.gy) * HALF_H;
-            const sx = (wx - camX) * zoom + halfW;
-            const sy = (wy - camY) * zoom + halfH;
+            const item = trees[i];
+            const sx = (item.wx - camX) * zoom + halfW;
+            const sy = (item.wy - camY) * zoom + halfH;
             if (
               sx < -treeMarginX ||
               sx > viewW + treeMarginX ||
@@ -560,17 +592,7 @@ export class TerrainChunkCache {
             ) {
               continue;
             }
-            renderItems.push({
-              kind: 'tree',
-              minX: tile.gx,
-              maxX: tile.gx + 1,
-              minY: tile.gy,
-              maxY: tile.gy + 1,
-              centerSum: tile.gx + tile.gy + 1.0,
-              isoSpanCenter: tile.gx - tile.gy,
-              isoSpanHalf: 1.0,
-              tile,
-            });
+            renderItems.push(item);
           }
         }
       }
@@ -578,42 +600,58 @@ export class TerrainChunkCache {
   }
 }
 
-function getCoastTiles(sim) {
-  if (sim._coastTilesCache) return sim._coastTilesCache;
-  const list = [];
-  for (let i = 0; i < sim.tiles.length; i++) {
-    const t = sim.tiles[i];
+function getCoastBuckets(sim) {
+  if (sim._coastBucketsCache) return sim._coastBucketsCache;
+  const buckets = new Map();
+  const tiles = sim.tiles;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
     if ((t.terrain === TERRAIN.WATER || t.terrain === TERRAIN.COAST) && t.coastMask > 0) {
-      const w = gridToWorld(t.gx, t.gy);
-      list.push({
+      const wx = (t.gx - t.gy) * HALF_W;
+      const wy = (t.gx + t.gy) * HALF_H;
+      const key = chunkKey(Math.floor(wx / CHUNK_SIZE), Math.floor(wy / CHUNK_SIZE));
+      let arr = buckets.get(key);
+      if (!arr) {
+        arr = [];
+        buckets.set(key, arr);
+      }
+      arr.push({
         gx: t.gx,
         gy: t.gy,
-        wx: w.wx,
-        wy: w.wy,
+        wx,
+        wy,
         coastMask: t.coastMask,
         phase: t.gx * 0.62 + t.gy * 0.51,
       });
     }
   }
-  sim._coastTilesCache = list;
-  return list;
+  sim._coastBucketsCache = buckets;
+  return buckets;
 }
 
-function getWaterAnimTiles(sim) {
-  if (sim._waterAnimTilesCache) return sim._waterAnimTilesCache;
-  const list = [];
+function getWaterAnimBuckets(sim) {
+  if (sim._waterAnimBucketsCache) return sim._waterAnimBucketsCache;
+  const buckets = new Map();
   const tiles = sim.tiles;
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i];
     if (t.terrain !== TERRAIN.WATER && t.terrain !== TERRAIN.COAST) continue;
     const gx = t.gx;
     const gy = t.gy;
+    const wx = (gx - gy) * HALF_W;
+    const wy = (gx + gy) * HALF_H;
     const seed = t.detailSeed ?? ((gx * 73856093) ^ (gy * 19349663));
-    list.push({
+    const key = chunkKey(Math.floor(wx / CHUNK_SIZE), Math.floor(wy / CHUNK_SIZE));
+    let arr = buckets.get(key);
+    if (!arr) {
+      arr = [];
+      buckets.set(key, arr);
+    }
+    arr.push({
       gx,
       gy,
-      wx: (gx - gy) * HALF_W,
-      wy: (gx + gy) * HALF_H,
+      wx,
+      wy,
       isShallow: (t.waterDepth || 4) <= 2,
       isWave: (seed & 7) === 0,
       wavePhaseOff: gx * 0.55 + gy * 0.48,
@@ -623,8 +661,8 @@ function getWaterAnimTiles(sim) {
       coarseKeep: (gx & 1) === 0 && ((gx + gy) & 1) === 0,
     });
   }
-  sim._waterAnimTilesCache = list;
-  return list;
+  sim._waterAnimBucketsCache = buckets;
+  return buckets;
 }
 
 function getFishTiles(sim) {
@@ -681,8 +719,13 @@ export function drawWaterAnimations(ctx, sim, cam, animTime) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1. Écume côtière animée (crête principale + seconde ride d'écume, batchées)
-  const coastTiles = getCoastTiles(sim);
+  const minCx = Math.floor(minWx / CHUNK_SIZE);
+  const maxCx = Math.floor(maxWx / CHUNK_SIZE);
+  const minCy = Math.floor(minWy / CHUNK_SIZE);
+  const maxCy = Math.floor(maxWy / CHUNK_SIZE);
+
+  // 1. Écume côtière animée (crête principale + seconde ride d'écume, batchées, filtrées par chunk)
+  const coastBuckets = getCoastBuckets(sim);
   let hasFoam = false;
   _secondaryFoam.length = 0;
   const wavePulse = 0.64 + 0.18 * Math.sin(animTime * 1.8);
@@ -728,22 +771,28 @@ export function drawWaterAnimations(ctx, sim, cam, animTime) {
     }
   };
 
-  for (let i = 0; i < coastTiles.length; i += step) {
-    const entry = coastTiles[i];
-    if (entry.wx < minWx || entry.wx > maxWx || entry.wy < minWy || entry.wy > maxWy) continue;
-    const cm = entry.coastMask;
-    const csx = (entry.wx - camX) * z + halfW;
-    const csy = (entry.wy - camY) * z + halfH;
-    const topY = csy - halfTileH;
-    const botY = csy + halfTileH;
-    const rightX = csx + halfTileW;
-    const leftX = csx - halfTileW;
-    const phase = entry.phase;
+  for (let cy = minCy; cy <= maxCy; cy++) {
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      const coastTiles = coastBuckets.get(chunkKey(cx, cy));
+      if (!coastTiles) continue;
+      for (let i = 0; i < coastTiles.length; i += step) {
+        const entry = coastTiles[i];
+        if (entry.wx < minWx || entry.wx > maxWx || entry.wy < minWy || entry.wy > maxWy) continue;
+        const cm = entry.coastMask;
+        const csx = (entry.wx - camX) * z + halfW;
+        const csy = (entry.wy - camY) * z + halfH;
+        const topY = csy - halfTileH;
+        const botY = csy + halfTileH;
+        const rightX = csx + halfTileW;
+        const leftX = csx - halfTileW;
+        const phase = entry.phase;
 
-    if (cm & 1) addFoamEdge(csx, topY, rightX, csy, csx, csy, phase, (cm & 8) !== 0, (cm & 2) !== 0);
-    if (cm & 2) addFoamEdge(rightX, csy, csx, botY, csx, csy, phase + 1.1, (cm & 1) !== 0, (cm & 4) !== 0);
-    if (cm & 4) addFoamEdge(csx, botY, leftX, csy, csx, csy, phase + 2.2, (cm & 2) !== 0, (cm & 8) !== 0);
-    if (cm & 8) addFoamEdge(leftX, csy, csx, topY, csx, csy, phase + 3.3, (cm & 4) !== 0, (cm & 1) !== 0);
+        if (cm & 1) addFoamEdge(csx, topY, rightX, csy, csx, csy, phase, (cm & 8) !== 0, (cm & 2) !== 0);
+        if (cm & 2) addFoamEdge(rightX, csy, csx, botY, csx, csy, phase + 1.1, (cm & 1) !== 0, (cm & 4) !== 0);
+        if (cm & 4) addFoamEdge(csx, botY, leftX, csy, csx, csy, phase + 2.2, (cm & 2) !== 0, (cm & 8) !== 0);
+        if (cm & 8) addFoamEdge(leftX, csy, csx, topY, csx, csy, phase + 3.3, (cm & 4) !== 0, (cm & 1) !== 0);
+      }
+    }
   }
 
   if (hasFoam) {
@@ -768,39 +817,46 @@ export function drawWaterAnimations(ctx, sim, cam, animTime) {
     ctx.stroke();
   }
 
-  // 2. Houle légère & reflets solaires scintillants sur les tuiles WATER/COAST visibles (cache préfiltré)
+  // 2. Houle légère & reflets solaires scintillants sur les tuiles WATER/COAST visibles (filtrés par chunk)
   if (z >= 0.42) {
-    const waterTiles = getWaterAnimTiles(sim);
+    const waterBuckets = getWaterAnimBuckets(sim);
     _shallowWaves.length = 0;
     _deepWaves.length = 0;
     _glints.length = 0;
 
     const coarse = step === 2;
+    const allowGlints = z >= 0.55;
     const tWave = animTime * 1.9;
     const tGlint = animTime * 2.5;
 
-    for (let i = 0; i < waterTiles.length; i++) {
-      const wt = waterTiles[i];
-      if (coarse && !wt.coarseKeep) continue;
-      if (wt.wx < minWx || wt.wx > maxWx || wt.wy < minWy || wt.wy > maxWy) continue;
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const waterTiles = waterBuckets.get(chunkKey(cx, cy));
+        if (!waterTiles) continue;
+        for (let i = 0; i < waterTiles.length; i++) {
+          const wt = waterTiles[i];
+          if (coarse && !wt.coarseKeep) continue;
+          if (wt.wx < minWx || wt.wx > maxWx || wt.wy < minWy || wt.wy > maxWy) continue;
 
-      const wantGlint = Math.sin(tGlint + wt.glintPhaseOff) > 0.86;
-      if (!wt.isWave && !wantGlint) continue;
+          const wantGlint = allowGlints && Math.sin(tGlint + wt.glintPhaseOff) > 0.86;
+          if (!wt.isWave && !wantGlint) continue;
 
-      const csx = (wt.wx - camX) * z + halfW;
-      const csy = (wt.wy - camY) * z + halfH;
+          const csx = (wt.wx - camX) * z + halfW;
+          const csy = (wt.wy - camY) * z + halfH;
 
-      if (wt.isWave) {
-        const waveShift = Math.sin(tWave + wt.wavePhaseOff) * 3.0 * z;
-        if (wt.isShallow) {
-          _shallowWaves.push(csx + waveShift, csy);
-        } else {
-          _deepWaves.push(csx + waveShift, csy);
+          if (wt.isWave) {
+            const waveShift = Math.sin(tWave + wt.wavePhaseOff) * 3.0 * z;
+            if (wt.isShallow) {
+              _shallowWaves.push(csx + waveShift, csy);
+            } else {
+              _deepWaves.push(csx + waveShift, csy);
+            }
+          }
+
+          if (wantGlint) {
+            _glints.push(csx + wt.glintOffX * z, csy + wt.glintOffY * z);
+          }
         }
-      }
-
-      if (wantGlint) {
-        _glints.push(csx + wt.glintOffX * z, csy + wt.glintOffY * z);
       }
     }
 
