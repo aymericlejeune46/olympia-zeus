@@ -2847,8 +2847,8 @@ const BUILDINGS = {
     requiresFertileMin: 5,
     produces: RESOURCE.WHEAT,
     produceInterval: 4.0,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -1,
     appealRadius: 2,
     description: 'À bâtir en vallée fertile. Produit du blé livré par lots de 4 au Grenier.',
@@ -2866,8 +2866,8 @@ const BUILDINGS = {
     requiresCoastAdjacent: true,
     produces: RESOURCE.FISH,
     produceInterval: 3.6,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -1,
     appealRadius: 2,
     description: 'À bâtir en bord de mer/rivage. Pêche du poisson livré au Grenier (+35 % près d’un banc de poissons).',
@@ -2885,8 +2885,8 @@ const BUILDINGS = {
     requiresGameOrTreesNearby: true,
     produces: RESOURCE.GAME,
     produceInterval: 3.8,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -1,
     appealRadius: 2,
     description: 'À bâtir près des forêts ou du gibier (≤ 5 tuiles). Chasse du gibier livré au Grenier (+35 % près d’une harde).',
@@ -2979,8 +2979,8 @@ const BUILDINGS = {
     wearable: true,
     produces: RESOURCE.WOOL,
     produceInterval: 5.0,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -1,
     appealRadius: 2,
     description: 'Enclos à moutons produisant de la laine livrée par lots de 4 à l’Entrepôt.',
@@ -3014,8 +3014,8 @@ const BUILDINGS = {
     wearable: true,
     produces: RESOURCE.OLIVE_OIL,
     produceInterval: 6.0,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -1,
     appealRadius: 2,
     description: 'Produit de l’huile d’olive (lots de 4 → Entrepôt). Plantez des Oliveraies voisines (≤ 4 tuiles) pour booster jusqu’à +150 %.',
@@ -3033,8 +3033,8 @@ const BUILDINGS = {
     requiresRockOrMarbleMin: 2,
     produces: RESOURCE.MARBLE,
     produceInterval: 7.0,
-    batchSize: 4,
-    storageCap: 12,
+    batchSize: 8,
+    storageCap: 16,
     appeal: -3,
     appealRadius: 3,
     description: 'À bâtir sur collines de marbre/roche (≥ 2 tuiles). Extrait le marbre pentélique.',
@@ -5972,7 +5972,8 @@ class GameSimulation {
         }
       }
 
-      if (b.stock >= def.batchSize && !b.activeWalkerId && b.dispatchCooldown <= 0) {
+      const minDispatch = Math.min(4, def.batchSize);
+      if (b.stock >= minDispatch && !b.activeWalkerId && b.dispatchCooldown <= 0) {
         const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
         if (adjRoads.length === 0) return;
         const sent = this.tryDispatchProducerCarrier(b, adjRoads, def.produces);
@@ -7123,7 +7124,7 @@ class GameSimulation {
 
       const missing = [];
       if (b.water < nextTier.reqWater) missing.push(`eau ≥ ${nextTier.reqWater}%`);
-      if (b.food < nextTier.reqFood) missing.push(`blé ≥ ${nextTier.reqFood}%`);
+      if (b.food < nextTier.reqFood) missing.push(`nourriture ≥ ${nextTier.reqFood}%`);
       if (b.wool < nextTier.reqWool) missing.push(`laine ≥ ${nextTier.reqWool}% (Bergerie → Entrepôt → Étal de laine)`);
       if (b.oil < nextTier.reqOil) missing.push(`huile ≥ ${nextTier.reqOil}% (Pressoir + Oliveraies → Entrepôt → Étal d’huile)`);
       if (b.hygiene < nextTier.reqHygiene) missing.push(`hygiène ≥ ${nextTier.reqHygiene}% (Infirmerie)`);
@@ -17527,7 +17528,7 @@ class HudController {
         <div class="insp-sub">Habitants : <strong>${b.inhabitants} / ${tier.maxPop || HOUSE_TIERS[1].maxPop}</strong> · Impôt : <strong>${tier.tax} Dr/mois</strong></div>
         <div class="insp-gauges-2col">
           ${gauge('Eau', b.water, 'fill-water')}
-          ${gauge('Blé', b.food, 'fill-food')}
+          ${gauge('Nourriture', b.food, 'fill-food')}
           ${gauge('Laine', b.wool, 'fill-wool')}
           ${gauge('Huile', b.oil, 'fill-oil')}
           ${gauge('Hygiène', b.hygiene, 'fill-hygiene')}
@@ -17562,8 +17563,10 @@ class HudController {
         const resLabel = def.produces
           ? RESOURCE_LABELS[def.produces]
           : def.agoraResource
-            ? RESOURCE_LABELS[def.agoraResource]
-            : 'Blé';
+            ? def.isFoodAgora
+              ? 'Nourriture'
+              : RESOURCE_LABELS[def.agoraResource]
+            : 'Nourriture';
         stockRows = `<div><span>Stock (${resLabel})</span><strong>${b.stock} / ${def.storageCap}</strong></div>`;
       }
 

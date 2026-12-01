@@ -1049,7 +1049,7 @@ export class HudController {
         <div class="insp-sub">Habitants : <strong>${b.inhabitants} / ${tier.maxPop || HOUSE_TIERS[1].maxPop}</strong> · Impôt : <strong>${tier.tax} Dr/mois</strong></div>
         <div class="insp-gauges-2col">
           ${gauge('Eau', b.water, 'fill-water')}
-          ${gauge('Blé', b.food, 'fill-food')}
+          ${gauge('Nourriture', b.food, 'fill-food')}
           ${gauge('Laine', b.wool, 'fill-wool')}
           ${gauge('Huile', b.oil, 'fill-oil')}
           ${gauge('Hygiène', b.hygiene, 'fill-hygiene')}
@@ -1084,8 +1084,10 @@ export class HudController {
         const resLabel = def.produces
           ? RESOURCE_LABELS[def.produces]
           : def.agoraResource
-            ? RESOURCE_LABELS[def.agoraResource]
-            : 'Blé';
+            ? def.isFoodAgora
+              ? 'Nourriture'
+              : RESOURCE_LABELS[def.agoraResource]
+            : 'Nourriture';
         stockRows = `<div><span>Stock (${resLabel})</span><strong>${b.stock} / ${def.storageCap}</strong></div>`;
       }
 

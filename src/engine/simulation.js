@@ -1599,7 +1599,8 @@ export class GameSimulation {
         }
       }
 
-      if (b.stock >= def.batchSize && !b.activeWalkerId && b.dispatchCooldown <= 0) {
+      const minDispatch = Math.min(4, def.batchSize);
+      if (b.stock >= minDispatch && !b.activeWalkerId && b.dispatchCooldown <= 0) {
         const adjRoads = getAdjacentRoadTiles(this, b.gx, b.gy, b.w, b.h);
         if (adjRoads.length === 0) return;
         const sent = this.tryDispatchProducerCarrier(b, adjRoads, def.produces);
@@ -2750,7 +2751,7 @@ export class GameSimulation {
 
       const missing = [];
       if (b.water < nextTier.reqWater) missing.push(`eau ≥ ${nextTier.reqWater}%`);
-      if (b.food < nextTier.reqFood) missing.push(`blé ≥ ${nextTier.reqFood}%`);
+      if (b.food < nextTier.reqFood) missing.push(`nourriture ≥ ${nextTier.reqFood}%`);
       if (b.wool < nextTier.reqWool) missing.push(`laine ≥ ${nextTier.reqWool}% (Bergerie → Entrepôt → Étal de laine)`);
       if (b.oil < nextTier.reqOil) missing.push(`huile ≥ ${nextTier.reqOil}% (Pressoir + Oliveraies → Entrepôt → Étal d’huile)`);
       if (b.hygiene < nextTier.reqHygiene) missing.push(`hygiène ≥ ${nextTier.reqHygiene}% (Infirmerie)`);

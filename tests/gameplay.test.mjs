@@ -590,8 +590,8 @@ test('G13. Clamp du chargement livreur à l’espace cible & sauvegarde sans per
     15,
     `Aucune unité en transit ne doit être perdue même si le producteur est quasi plein (obtenu: ${rPress.stock} + ${rStore.stocks.olive_oil})`
   );
-  assert.equal(rPress.stock, 12);
-  assert.equal(rStore.stocks.olive_oil, 3);
+  assert.equal(rPress.stock, 15);
+  assert.equal(rStore.stocks.olive_oil, 0);
 });
 
 test('G14. Main-d’œuvre Priorité 2 : la chaîne alimentaire (Blé) est dotée à 100 % avant les ateliers de luxe', () => {
