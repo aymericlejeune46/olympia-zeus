@@ -111,10 +111,10 @@ export const PALETTE = {
   limeShade: '#d5cec0',
   limeDeep: '#bbb4a6',
 
-  terracottaLight: '#e37e50',
-  terracottaBase: '#ca623b',
-  terracottaDark: '#9e4124',
-  terracottaLine: '#823119',
+  terracottaLight: '#e4824f',
+  terracottaBase: '#c45834',
+  terracottaDark: '#85341c',
+  terracottaLine: '#6e2915',
 
   woodLight: '#b27b48',
   woodBase: '#8e5b32',

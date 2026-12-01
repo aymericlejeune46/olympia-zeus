@@ -46,25 +46,41 @@ function drawMiniPerson(ctx, sx, sy, z, tunic, hair, phase, action = 'idle') {
   const bob = Math.abs(Math.sin(phase * 2.2)) * 1.15 * z;
   const lean = action === 'work' ? Math.sin(phase * 3.4) * 1.6 * z : 0;
 
-  // Ombre au sol
-  ctx.fillStyle = 'rgba(20, 30, 38, 0.28)';
+  // Ombre fraîche au sol
+  ctx.fillStyle = 'rgba(20, 32, 46, 0.28)';
   ctx.beginPath();
-  ctx.arc(sx, sy + 0.6 * z, 2.3 * z, 0, Math.PI * 2);
+  ctx.arc(sx + 0.5 * z, sy + 0.6 * z, 2.35 * z, 0, Math.PI * 2);
   ctx.fill();
 
-  // Tunique / corps
+  // Chiton drapé (silhouette trapézoïdale + reflet NO + ombre SE)
+  const topY = sy - 5.3 * z - bob;
+  const botY = sy - 0.8 * z - bob;
+  const cx = sx + lean * 0.35;
   ctx.fillStyle = tunic;
-  ctx.fillRect(sx - 1.5 * z + lean * 0.35, sy - 5.2 * z - bob, 3.0 * z, 4.4 * z);
+  ctx.beginPath();
+  ctx.moveTo(cx - 1.45 * z, topY);
+  ctx.lineTo(cx + 1.45 * z, topY);
+  ctx.lineTo(cx + 1.95 * z, botY);
+  ctx.lineTo(cx - 1.95 * z, botY);
+  ctx.closePath();
+  ctx.fill();
 
-  // Tête
-  ctx.fillStyle = '#ecc8a0';
+  ctx.fillStyle = 'rgba(255, 248, 224, 0.22)';
+  ctx.fillRect(cx - 1.4 * z, topY, 1.1 * z, 4.3 * z);
+  ctx.fillStyle = 'rgba(22, 36, 56, 0.20)';
+  ctx.fillRect(cx + 0.35 * z, topY, 1.2 * z, 4.3 * z);
+
+  // Tête (teint méditerranéen unifié)
+  ctx.fillStyle = '#e8ba8c';
   ctx.beginPath();
   ctx.arc(sx + lean * 0.5, sy - 6.6 * z - bob, 1.55 * z, 0, Math.PI * 2);
   ctx.fill();
 
   // Cheveux / coiffe
   ctx.fillStyle = hair;
-  ctx.fillRect(sx - 1.4 * z + lean * 0.5, sy - 8.1 * z - bob, 2.8 * z, 1.15 * z);
+  ctx.beginPath();
+  ctx.arc(sx + lean * 0.5, sy - 7.0 * z - bob, 1.55 * z, Math.PI, Math.PI * 2);
+  ctx.fill();
 
   // Bras / outil animé pour les travailleurs
   if (action === 'work') {

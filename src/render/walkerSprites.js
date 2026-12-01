@@ -5,10 +5,11 @@ import { PALETTE } from './palette.js';
 import { fillCenteredRect } from './arch.js';
 
 /**
- * Refonte complète des 18 Promeneurs & Dieux Olympiens :
+ * Refonte complète des 20 Promeneurs & Dieux Olympiens ("L'Âge d'Or du Péloponnèse") :
  * - E2 : Miroir rigoureusement symétrique pour facing = +1 et facing = -1 (fillCenteredRect & offsets symétriques).
- * - Proportions gracieuses, chiton drapé + ceinture + himation, jambes/bras animés, accessoires lisibles.
- * - Zeus & Athéna majestueux (1.3×) avec aura radieuse, cape flottante, foudre / égide & chouette.
+ * - Silhouette hellénique expressive : ombre fraîche NO→SE, foulée animée avec sandales, chiton drapé
+ *   avec reflet solaire NO + pli d'ombre SE + ourlet contrasté, coiffes & accessoires signature par métier.
+ * - Zeus (1.45×) & Athéna (1.42×) majestueux avec aura radieuse, cape flottante, foudre / égide & chouette.
  */
 export function drawWalker(ctx, w, cam, animTime, isSelected) {
   const z = cam.zoom;
@@ -19,7 +20,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
   const stride = Math.sin(phase) * 2.2 * z;
   const side = w.facing >= 0 ? 1 : -1;
   const isGod = !!def.isGod;
-  const sc = isGod ? 1.44 : 1.0;
+  const sc = w.type === 'god_zeus' ? 1.45 : w.type === 'god_athena' ? 1.42 : 1.0;
   const s = sc * z;
 
   // 1. Halo / sélection au sol
@@ -39,27 +40,27 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
       ? `rgba(255, 224, 108, ${(0.22 * pulse).toFixed(2)})`
       : `rgba(110, 202, 255, ${(0.22 * pulse).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(pos.sx, pos.sy, 15.2 * z * pulse, 7.6 * z * pulse, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.sx, pos.sy, 15.6 * z * pulse, 7.8 * z * pulse, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = isZeus
       ? `rgba(255, 238, 156, ${(0.28 * pulse).toFixed(2)})`
       : `rgba(164, 224, 255, ${(0.28 * pulse).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(pos.sx, pos.sy, 10.6 * z, 5.2 * z, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.sx, pos.sy, 10.8 * z, 5.4 * z, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = isZeus ? 'rgba(255, 232, 128, 0.85)' : 'rgba(154, 222, 255, 0.85)';
+    ctx.strokeStyle = isZeus ? 'rgba(255, 232, 128, 0.88)' : 'rgba(154, 222, 255, 0.88)';
     ctx.lineWidth = Math.max(1.1, 1.6 * z);
     ctx.beginPath();
-    ctx.ellipse(pos.sx, pos.sy, 10.4 * z, 5.2 * z, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.sx, pos.sy, 10.6 * z, 5.3 * z, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     // Petites particules orbitales divines
     if (z >= 0.48) {
       for (let i = 0; i < 4; i++) {
         const ang = animTime * 3.2 + i * 1.57;
-        const px = pos.sx + Math.cos(ang) * 9.0 * z;
+        const px = pos.sx + Math.cos(ang) * 9.2 * z;
         const py = pos.sy - (13 + Math.sin(ang * 1.7) * 6) * z;
         ctx.fillStyle = isZeus ? '#fff4b0' : '#d6f2ff';
         ctx.beginPath();
@@ -69,10 +70,10 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     }
   }
 
-  // 2. Ombre portée elliptique ancrée au sol (pénombre + noyau)
-  ctx.fillStyle = 'rgba(20, 34, 48, 0.34)';
+  // 2. Ombre portée elliptique fraîche bleu-égée ancrée au sol (NO → SE)
+  ctx.fillStyle = 'rgba(20, 32, 46, 0.30)';
   ctx.beginPath();
-  ctx.ellipse(pos.sx + 1.5 * s, pos.sy + 0.7 * s, 4.9 * s, 2.2 * s, 0.08, 0, Math.PI * 2);
+  ctx.ellipse(pos.sx + 1.5 * s, pos.sy + 0.7 * s, 5.0 * s, 2.2 * s, 0.08, 0, Math.PI * 2);
   ctx.fill();
 
   // 3. Accessoires derrière le promeneur (charrettes & ânes — symétriques via E2 !)
@@ -98,12 +99,16 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     if (w.type === 'wheat_carrier') {
       ctx.fillStyle = PALETTE.wheatGold;
       ctx.beginPath();
-      ctx.ellipse(cartCx, cartY, 3.4 * z, 2.0 * z, 0, Math.PI, Math.PI * 2);
+      ctx.ellipse(cartCx, cartY, 3.5 * z, 2.1 * z, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff0b2';
+      ctx.beginPath();
+      ctx.ellipse(cartCx - 0.8 * z, cartY - 0.6 * z, 1.6 * z, 0.9 * z, 0, Math.PI, Math.PI * 2);
       ctx.fill();
     } else if (w.resource === RESOURCE.MARBLE) {
-      ctx.fillStyle = '#f8f4ec';
+      ctx.fillStyle = '#f6f0e2';
       fillCenteredRect(ctx, cartCx, cartY - 2.6 * z, 5.2 * z, 3.0 * z);
-      ctx.strokeStyle = '#c8c0b2';
+      ctx.strokeStyle = '#9aa8b8';
       ctx.strokeRect(cartCx - 2.6 * z, cartY - 2.6 * z, 5.2 * z, 3.0 * z);
     } else if (w.resource === RESOURCE.OLIVE_OIL) {
       ctx.fillStyle = '#6b8c3e';
@@ -136,9 +141,9 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     // Âne de bât / bête de somme derrière le marchand (symétrique E2 !)
     const donkeyCx = pos.sx - side * 9.0 * z;
     const donkeyY = pos.sy - 6.8 * z + bob * 0.4;
-    ctx.fillStyle = 'rgba(30, 38, 24, 0.22)';
+    ctx.fillStyle = 'rgba(20, 32, 46, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(donkeyCx, pos.sy + 0.5 * z, 4.8 * z, 2.0 * z, 0, 0, Math.PI * 2);
+    ctx.ellipse(donkeyCx, pos.sy + 0.5 * z, 4.9 * z, 2.0 * z, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Longe
@@ -174,31 +179,40 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.lineTo(donkeyCx + side * 3.0 * z, donkeyY - 3.2 * z);
     ctx.stroke();
 
-    // Sacoches / ballots dorés & pourpres
+    // Sacoches / ballots rayés pourpre & or
     ctx.fillStyle = PALETTE.terracottaBase;
-    fillCenteredRect(ctx, donkeyCx, donkeyY - 1.2 * z, 4.8 * z, 3.2 * z);
+    fillCenteredRect(ctx, donkeyCx, donkeyY - 1.4 * z, 5.0 * z, 3.4 * z);
     ctx.fillStyle = PALETTE.goldLight;
-    fillCenteredRect(ctx, donkeyCx, donkeyY - 0.2 * z, 4.8 * z, 1.0 * z);
+    fillCenteredRect(ctx, donkeyCx, donkeyY - 0.3 * z, 5.0 * z, 1.0 * z);
+    ctx.fillStyle = '#f6f0e2';
+    fillCenteredRect(ctx, donkeyCx, donkeyY - 1.4 * z, 5.0 * z, 0.7 * z);
   }
 
-  // Cape flottante pour Zeus & Athéna
-  if (isGod) {
-    const wave = Math.sin(animTime * 5.2 + (w.id || 0)) * 2.0 * z;
-    ctx.fillStyle = w.type === 'god_zeus' ? '#b83c2a' : '#1d5d8a';
+  // Cape flottante pour Zeus, Athéna, Acteur et Chasseur
+  if (isGod || w.type === 'actor' || w.type === 'hunter') {
+    const wave = Math.sin(animTime * 5.2 + (w.id || 0)) * (isGod ? 2.0 : 1.1) * z;
+    ctx.fillStyle =
+      w.type === 'god_zeus'
+        ? '#b83c2a'
+        : w.type === 'god_athena'
+          ? '#1d5d8a'
+          : w.type === 'actor'
+            ? '#742c58'
+            : '#3d5432';
     ctx.beginPath();
     ctx.moveTo(pos.sx - side * 1.5 * s, pos.sy - 11.2 * s - bob);
     ctx.quadraticCurveTo(
-      pos.sx - side * 6.5 * s,
+      pos.sx - side * (isGod ? 6.6 : 4.8) * s,
       pos.sy - 6.0 * s + wave * 0.4,
-      pos.sx - side * 7.8 * s,
-      pos.sy - 1.2 * s + wave
+      pos.sx - side * (isGod ? 7.8 : 5.2) * s,
+      pos.sy - 1.4 * s + wave
     );
-    ctx.lineTo(pos.sx - side * 2.2 * s, pos.sy - 2.4 * s);
+    ctx.lineTo(pos.sx - side * 2.0 * s, pos.sy - 2.6 * s);
     ctx.closePath();
     ctx.fill();
   }
 
-  // 4. Jambes articulées animées
+  // 4. Jambes articulées animées + sandales grecques
   ctx.strokeStyle = '#6b472d';
   ctx.lineWidth = Math.max(1.0, 1.5 * s);
   ctx.lineCap = 'round';
@@ -209,75 +223,108 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
   ctx.lineTo(pos.sx + 1.1 * s + stride * 0.65, pos.sy - 0.4 * s);
   ctx.stroke();
 
-  // 5. Tunique drapée grecque (chiton + ceinture + himation diagonal)
-  const bodyBottom = pos.sy - 3.6 * s - bob;
+  // Sandales
+  ctx.fillStyle = '#4a2e18';
+  ctx.beginPath();
+  ctx.arc(pos.sx - 1.1 * s - stride * 0.65, pos.sy - 0.2 * s, 0.85 * s, 0, Math.PI * 2);
+  ctx.arc(pos.sx + 1.1 * s + stride * 0.65, pos.sy - 0.2 * s, 0.85 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 5. Tunique drapée grecque (chiton + reflet solaire NO + pli d'ombre SE + ourlet + ceinture)
+  const bodyBottom = pos.sy - 3.5 * s - bob;
   const bodyTop = pos.sy - 11.4 * s - bob;
 
   ctx.fillStyle = def.tunic;
   ctx.beginPath();
   ctx.moveTo(pos.sx - 2.6 * s, bodyTop);
   ctx.lineTo(pos.sx + 2.6 * s, bodyTop);
-  ctx.lineTo(pos.sx + 3.4 * s, bodyBottom);
-  ctx.lineTo(pos.sx - 3.4 * s, bodyBottom);
+  ctx.lineTo(pos.sx + 3.5 * s, bodyBottom);
+  ctx.lineTo(pos.sx - 3.5 * s, bodyBottom);
   ctx.closePath();
   ctx.fill();
 
-  // Ombre douce sur le côté opposé au soleil
-  ctx.fillStyle = 'rgba(30, 24, 18, 0.14)';
+  // Reflet solaire chaud sur l'épaule & le flanc Nord-Ouest
+  ctx.fillStyle = 'rgba(255, 248, 224, 0.24)';
   ctx.beginPath();
-  ctx.moveTo(pos.sx + 0.4 * s, bodyTop);
-  ctx.lineTo(pos.sx + 2.6 * s, bodyTop);
-  ctx.lineTo(pos.sx + 3.4 * s, bodyBottom);
-  ctx.lineTo(pos.sx + 0.4 * s, bodyBottom);
+  ctx.moveTo(pos.sx - 2.6 * s, bodyTop);
+  ctx.lineTo(pos.sx - 0.2 * s, bodyTop);
+  ctx.lineTo(pos.sx - 0.6 * s, bodyBottom);
+  ctx.lineTo(pos.sx - 3.5 * s, bodyBottom);
   ctx.closePath();
   ctx.fill();
+
+  // Pli d'ombre fraîche bleu-égée sur le flanc Sud-Est
+  ctx.fillStyle = 'rgba(22, 36, 56, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(pos.sx + 0.5 * s, bodyTop);
+  ctx.lineTo(pos.sx + 2.6 * s, bodyTop);
+  ctx.lineTo(pos.sx + 3.5 * s, bodyBottom);
+  ctx.lineTo(pos.sx + 0.6 * s, bodyBottom);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tablier de cuir pour l'artisan d'entretien
+  if (w.type === 'maintainer') {
+    ctx.fillStyle = '#7c4e28';
+    fillCenteredRect(ctx, pos.sx, bodyBottom - 4.4 * s, 4.2 * s, 4.2 * s);
+  }
+
+  // Ourlet contrasté en bas du chiton
+  ctx.fillStyle = def.trim;
+  fillCenteredRect(ctx, pos.sx, bodyBottom - 0.9 * s, 6.6 * s, 0.9 * s);
 
   // Écharpe / himation diagonal & ceinture
   ctx.strokeStyle = def.trim;
-  ctx.lineWidth = Math.max(0.8, 1.45 * s);
+  ctx.lineWidth = Math.max(0.8, 1.4 * s);
   ctx.beginPath();
   ctx.moveTo(pos.sx - side * 2.2 * s, bodyTop + 0.8 * s);
   ctx.lineTo(pos.sx + side * 2.3 * s, bodyBottom - 1.8 * s);
   ctx.stroke();
 
   ctx.fillStyle = def.trim;
-  fillCenteredRect(ctx, pos.sx, bodyBottom - 3.4 * s, 5.4 * s, 1.0 * s);
+  fillCenteredRect(ctx, pos.sx, bodyBottom - 3.5 * s, 5.4 * s, 0.95 * s);
 
   // Bras avant animé
-  ctx.strokeStyle = '#dfae82';
+  ctx.strokeStyle = '#e0b084';
   ctx.lineWidth = Math.max(0.85, 1.25 * s);
   ctx.beginPath();
   ctx.moveTo(pos.sx + side * 1.8 * s, bodyTop + 1.4 * s);
   ctx.lineTo(pos.sx + side * (3.6 * s + stride * 0.25), bodyTop + 4.4 * s);
   ctx.stroke();
 
-  // 6. Tête expressive & coiffure / barbe / couronne / casque
+  // 6. Tête expressive & coiffure / coiffe distinctive par métier
   const headY = bodyTop - 2.3 * s;
-  ctx.fillStyle = '#e7b88c';
+  ctx.fillStyle = '#e8ba8c';
   ctx.beginPath();
   ctx.arc(pos.sx, headY, 2.35 * s, 0, Math.PI * 2);
   ctx.fill();
 
+  // Touche de lumière NO sur la joue
+  ctx.fillStyle = 'rgba(255, 246, 224, 0.35)';
+  ctx.beginPath();
+  ctx.arc(pos.sx - 0.7 * s, headY - 0.5 * s, 0.95 * s, 0, Math.PI * 2);
+  ctx.fill();
+
   if (w.type === 'god_zeus') {
-    // Chevelure & barbe blanche majestueuse + couronne d'or
-    ctx.fillStyle = '#f5f2ea';
+    // Chevelure & barbe blanche majestueuse + couronne de laurier d'or
+    ctx.fillStyle = '#f6f2ea';
     ctx.beginPath();
-    ctx.arc(pos.sx, headY - 0.6 * s, 2.5 * s, Math.PI, Math.PI * 2);
+    ctx.arc(pos.sx, headY - 0.6 * s, 2.55 * s, Math.PI, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(pos.sx - 1.6 * s, headY + 0.8 * s);
-    ctx.lineTo(pos.sx + 1.6 * s, headY + 0.8 * s);
-    ctx.lineTo(pos.sx, headY + 3.4 * s);
+    ctx.moveTo(pos.sx - 1.7 * s, headY + 0.7 * s);
+    ctx.lineTo(pos.sx + 1.7 * s, headY + 0.7 * s);
+    ctx.lineTo(pos.sx, headY + 3.6 * s);
     ctx.closePath();
     ctx.fill();
 
     ctx.strokeStyle = PALETTE.goldLight;
     ctx.lineWidth = Math.max(1.0, 1.5 * s);
     ctx.beginPath();
-    ctx.arc(pos.sx, headY - 1.0 * s, 2.5 * s, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.arc(pos.sx, headY - 1.0 * s, 2.55 * s, Math.PI * 1.08, Math.PI * 1.92);
     ctx.stroke();
   } else if (w.type === 'god_athena') {
-    // Casque corinthien doré à haut cimier azur
+    // Casque corinthien bronze-or à haut cimier azur
     ctx.fillStyle = PALETTE.goldLight;
     ctx.beginPath();
     ctx.arc(pos.sx, headY - 0.5 * s, 2.6 * s, Math.PI, Math.PI * 2);
@@ -285,19 +332,61 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.fillStyle = PALETTE.aegeanBright;
     ctx.beginPath();
     ctx.moveTo(pos.sx - side * 2.5 * s, headY - 2.2 * s);
-    ctx.quadraticCurveTo(pos.sx, headY - 6.0 * s, pos.sx + side * 2.8 * s, headY - 2.6 * s);
+    ctx.quadraticCurveTo(pos.sx, headY - 6.2 * s, pos.sx + side * 2.9 * s, headY - 2.6 * s);
     ctx.lineTo(pos.sx + side * 1.5 * s, headY - 1.6 * s);
     ctx.closePath();
     ctx.fill();
   } else if (w.type === 'philosopher') {
     // Cheveux & barbe blanche de sage
-    ctx.fillStyle = '#e8e4da';
+    ctx.fillStyle = '#ebe6dc';
     ctx.beginPath();
     ctx.arc(pos.sx, headY - 0.5 * s, 2.3 * s, Math.PI, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(pos.sx + side * 0.4 * s, headY + 1.4 * s, 1.4 * s, 0, Math.PI);
+    ctx.arc(pos.sx + side * 0.4 * s, headY + 1.4 * s, 1.45 * s, 0, Math.PI);
     ctx.fill();
+  } else if (w.type === 'wheat_carrier' || w.type === 'goods_carrier') {
+    // Chapeau de paille tressée grec (pétase)
+    ctx.fillStyle = '#e2c16b';
+    ctx.beginPath();
+    ctx.ellipse(pos.sx, headY - 1.3 * s, 3.8 * s, 1.15 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfa44c';
+    ctx.beginPath();
+    ctx.arc(pos.sx, headY - 1.4 * s, 2.0 * s, Math.PI, Math.PI * 2);
+    ctx.fill();
+  } else if (w.type === 'fish_carrier') {
+    // Bandana bleu égéen noué de pêcheur
+    ctx.fillStyle = '#1f6ea4';
+    ctx.beginPath();
+    ctx.arc(pos.sx, headY - 0.7 * s, 2.4 * s, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e7f4fb';
+    ctx.lineWidth = Math.max(0.6, 0.9 * s);
+    ctx.beginPath();
+    ctx.moveTo(pos.sx - 2.1 * s, headY - 0.9 * s);
+    ctx.lineTo(pos.sx + 2.1 * s, headY - 0.9 * s);
+    ctx.stroke();
+  } else if (w.type === 'hunter') {
+    // Capuche forestière verte
+    ctx.fillStyle = '#3d5432';
+    ctx.beginPath();
+    ctx.arc(pos.sx, headY - 0.5 * s, 2.55 * s, Math.PI * 0.92, Math.PI * 2.08);
+    ctx.fill();
+  } else if (w.type === 'market_lady' || w.type === 'wool_lady' || w.type === 'oil_lady') {
+    // Chignon méditerranéen + bandeau coloré
+    ctx.fillStyle = '#47311f';
+    ctx.beginPath();
+    ctx.arc(pos.sx, headY - 0.6 * s, 2.3 * s, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pos.sx - side * 2.1 * s, headY - 1.0 * s, 1.1 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = def.trim;
+    ctx.lineWidth = Math.max(0.65, 0.95 * s);
+    ctx.beginPath();
+    ctx.arc(pos.sx, headY - 0.8 * s, 2.3 * s, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
   } else {
     // Coiffure méditerranéenne brune
     ctx.fillStyle = '#47311f';
@@ -305,9 +394,9 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.arc(pos.sx, headY - 0.6 * s, 2.3 * s, Math.PI, Math.PI * 2);
     ctx.fill();
     if (w.type === 'athlete') {
-      // Couronne de laurier doré
+      // Couronne de laurier olympique
       ctx.strokeStyle = '#6da640';
-      ctx.lineWidth = Math.max(0.8, 1.1 * z);
+      ctx.lineWidth = Math.max(0.8, 1.15 * z);
       ctx.beginPath();
       ctx.arc(pos.sx, headY - 0.8 * s, 2.4 * s, Math.PI * 1.1, Math.PI * 1.9);
       ctx.stroke();
@@ -316,12 +405,16 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
 
   // 7. Accessoires tenus / portés (tous rigoureusement symétriques via E2 !)
   if (w.type === 'water_carrier') {
-    // Amphore sur l'épaule
+    // Amphore en terre cuite sur l'épaule avec reflet d'eau azur
     const ax = pos.sx + side * 3.2 * z;
     const ay = bodyTop + 0.2 * z;
     ctx.fillStyle = PALETTE.terracottaBase;
     ctx.beginPath();
     ctx.ellipse(ax, ay, 1.9 * z, 2.6 * z, side * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.terracottaLight;
+    ctx.beginPath();
+    ctx.ellipse(ax - 0.5 * z, ay - 0.3 * z, 0.8 * z, 1.5 * z, side * 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#7ad4f8';
     ctx.beginPath();
@@ -344,7 +437,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.ellipse(bx + 0.8 * z, by - 0.7 * z, 1.4 * z, 0.65 * z, 0.25, 0, Math.PI * 2);
     ctx.fill();
   } else if (w.type === 'hunter') {
-    // Carquois en cuir sur l'épaule arrière + arc de chasse / épieu en bois
+    // Carquois en cuir sur l'épaule arrière + arc de chasse courbé
     const qx = pos.sx - side * 2.4 * z;
     const qy = bodyTop + 1.4 * z;
     ctx.strokeStyle = '#6b4222';
@@ -353,7 +446,6 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.moveTo(qx, qy + 2.6 * z);
     ctx.lineTo(qx - side * 1.4 * z, qy - 2.6 * z);
     ctx.stroke();
-    // Arc de chasse courbé dans la main avant
     const ax = pos.sx + side * 4.2 * z;
     const ay = bodyTop + 2.6 * z;
     ctx.strokeStyle = '#7c5228';
@@ -361,7 +453,6 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.beginPath();
     ctx.arc(ax - side * 1.6 * z, ay, 3.8 * z, side > 0 ? -1.1 : Math.PI - 1.1, side > 0 ? 1.1 : Math.PI + 1.1);
     ctx.stroke();
-    // Corde de l'arc
     ctx.strokeStyle = '#e6dcc4';
     ctx.lineWidth = Math.max(0.45, 0.7 * z);
     ctx.beginPath();
@@ -369,7 +460,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.lineTo(ax, ay + 3.3 * z);
     ctx.stroke();
   } else if (w.type === 'market_lady' || w.type === 'agora_buyer') {
-    // Panier garni d'épis / provisions
+    // Panier garni d'épis / sac de provisions
     const bx = pos.sx + side * 3.8 * z;
     const by = bodyTop + 3.2 * z;
     ctx.fillStyle = '#c49652';
@@ -402,34 +493,37 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.fillStyle = PALETTE.goldLight;
     fillCenteredRect(ctx, ax, ay - 2.6 * z, 1.6 * z, 0.9 * z);
   } else if (w.type === 'sanctuary_builder') {
-    // Bloc de marbre pentélique porté symétriquement sur l'épaule
+    // Bloc de marbre pentélique veiné porté sur l'épaule
     const bx = pos.sx + side * 3.8 * z;
     const by = bodyTop - 1.2 * z;
-    ctx.fillStyle = '#faf6ee';
+    ctx.fillStyle = '#f6f0e2';
     fillCenteredRect(ctx, bx, by, 5.2 * z, 3.6 * z);
-    ctx.strokeStyle = '#c4bbb0';
+    ctx.strokeStyle = '#9aa8b8';
     ctx.lineWidth = Math.max(0.6, 0.9 * z);
     ctx.strokeRect(bx - 2.6 * z, by, 5.2 * z, 3.6 * z);
   } else if (w.type === 'maintainer') {
-    // Échelle en bois / marteau symétrique
+    // Marteau de bronze + échelle de bois symétrique
     const lx = pos.sx + side * 3.6 * z;
     ctx.strokeStyle = PALETTE.woodBase;
-    ctx.lineWidth = Math.max(0.9, 1.2 * z);
+    ctx.lineWidth = Math.max(0.9, 1.25 * z);
     ctx.beginPath();
     ctx.moveTo(lx - side * 1.2 * z, bodyTop + 6.5 * z);
     ctx.lineTo(lx + side * 2.2 * z, bodyTop - 4.5 * z);
     ctx.moveTo(lx - side * 0.1 * z, bodyTop + 6.5 * z);
     ctx.lineTo(lx + side * 3.3 * z, bodyTop - 4.5 * z);
     ctx.stroke();
+    // Tête de marteau bronze dans l'autre main
+    ctx.fillStyle = PALETTE.goldBase;
+    fillCenteredRect(ctx, pos.sx - side * 3.4 * z, bodyTop + 2.6 * z, 2.2 * z, 1.1 * z);
   } else if (w.type === 'tax_collector') {
-    // Parchemin fiscal + bourse dorée (symétriques E2)
+    // Coffret doré + parchemin fiscal (symétriques E2)
     const tx = pos.sx + side * 3.8 * z;
-    ctx.fillStyle = '#f6ecd2';
-    fillCenteredRect(ctx, tx, bodyTop + 1.8 * z, 2.8 * z, 3.6 * z);
+    ctx.fillStyle = PALETTE.goldBase;
+    fillCenteredRect(ctx, tx, bodyTop + 1.8 * z, 3.2 * z, 2.6 * z);
     ctx.fillStyle = PALETTE.goldLight;
-    ctx.beginPath();
-    ctx.arc(pos.sx - side * 3.0 * z, bodyBottom - 1.4 * z, 1.8 * z, 0, Math.PI * 2);
-    ctx.fill();
+    fillCenteredRect(ctx, tx, bodyTop + 1.8 * z, 3.2 * z, 0.9 * z);
+    ctx.fillStyle = '#f6ecd2';
+    fillCenteredRect(ctx, pos.sx - side * 3.2 * z, bodyTop + 2.2 * z, 2.2 * z, 3.0 * z);
   } else if (w.type === 'healer') {
     // Bâton d'Asclépios (caducée émeraude)
     const sx = pos.sx + side * 4.0 * z;
@@ -461,7 +555,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.fill();
     ctx.stroke();
   } else if (w.type === 'actor') {
-    // Masque de théâtre grec (crème + yeux sombres)
+    // Masque de théâtre grec (crème + yeux sombres + sourire tragique/comique)
     const mx = pos.sx + side * 4.0 * z;
     const my = bodyTop + 1.6 * z;
     ctx.fillStyle = '#fff9eb';
@@ -489,7 +583,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.lineTo(lx + side * 2.8 * z, ly + 5.0 * z);
     ctx.stroke();
   } else if (w.type === 'god_athena') {
-    // Égide dorée (bouclier) + lance + chouette voletante
+    // Égide dorée (bouclier) + lance dorée + chouette voletante
     const sx = pos.sx + side * 4.8 * z;
     const sy = bodyTop + 3.2 * z;
     ctx.fillStyle = PALETTE.goldLight;
@@ -505,7 +599,7 @@ export function drawWalker(ctx, w, cam, animTime, isSelected) {
     ctx.lineWidth = Math.max(0.9, 1.3 * z);
     ctx.beginPath();
     ctx.moveTo(pos.sx - side * 3.8 * z, pos.sy - 1.0 * z);
-    ctx.lineTo(pos.sx - side * 3.8 * z, headY - 7.0 * z);
+    ctx.lineTo(pos.sx - side * 3.8 * z, headY - 7.2 * z);
     ctx.stroke();
 
     // Petite chouette voletante près d'Athéna

@@ -1147,10 +1147,27 @@ export function drawTerrainProp(ctx, tile, cam, sim = null) {
       const detailRoll = seedRand(seed, 80);
 
       if (isMarble) {
-        // Lavis minéral doux sur le plateau (perle-ardoise ou ocre miel selon l'onde monde)
-        if (wave2 > 0.52) {
-          ctx.fillStyle = wave > 0.5 ? 'rgba(182, 166, 134, 0.16)' : 'rgba(148, 162, 182, 0.16)';
-          fillEllipse(ctx, topCx + (wave - 0.5) * 10 * z, topCy, 14 * z, 5.5 * z, -0.25);
+        // Fissures géologiques irrégulières sur le plateau (remplace les taches ovales répétitives)
+        if (detailRoll < 0.42) {
+          const fx = topCx + (seedRand(seed, 81) - 0.5) * 14 * z;
+          const fy = topCy + (seedRand(seed, 82) - 0.5) * 5 * z;
+          const dir = seedRand(seed, 83) > 0.5 ? 1 : -1;
+          ctx.strokeStyle = 'rgba(84, 98, 122, 0.34)';
+          ctx.lineWidth = Math.max(0.65, 1.0 * z);
+          ctx.beginPath();
+          ctx.moveTo(fx - 7.5 * z * dir, fy - 1.6 * z);
+          ctx.lineTo(fx - 1.8 * z * dir, fy + 0.9 * z);
+          ctx.lineTo(fx + 3.2 * z * dir, fy - 0.8 * z);
+          ctx.lineTo(fx + 8.0 * z * dir, fy + 1.8 * z);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 252, 244, 0.48)';
+          ctx.lineWidth = Math.max(0.45, 0.7 * z);
+          ctx.beginPath();
+          ctx.moveTo(fx - 7.5 * z * dir, fy - 2.3 * z);
+          ctx.lineTo(fx - 1.8 * z * dir, fy + 0.2 * z);
+          ctx.lineTo(fx + 3.2 * z * dir, fy - 1.5 * z);
+          ctx.stroke();
         }
 
         // Veines continues de marbre du Pentélique alignées sur une onde géologique fluide (zéro tiret isolé !)
@@ -1172,6 +1189,20 @@ export function drawTerrainProp(ctx, tile, cam, sim = null) {
           ctx.stroke();
         }
 
+        // Éclats d'éboulis anguleux épars près des bordures exposées
+        if ((!(topMask & 2) || !(topMask & 4)) && detailRoll > 0.68) {
+          const sx1 = topQuad.tBottom.sx + (seedRand(seed, 84) - 0.5) * 10 * z;
+          const sy1 = topQuad.tBottom.sy - 2.8 * z;
+          ctx.fillStyle = '#e9e2d2';
+          ctx.beginPath();
+          ctx.moveTo(sx1 - 2.2 * z, sy1);
+          ctx.lineTo(sx1 + 0.4 * z, sy1 - 1.6 * z);
+          ctx.lineTo(sx1 + 2.4 * z, sy1 + 0.3 * z);
+          ctx.lineTo(sx1 - 0.6 * z, sy1 + 1.3 * z);
+          ctx.closePath();
+          ctx.fill();
+        }
+
         // Fissures & veines descendant le long des falaises SE/SW exposées
         if (!(topMask & 2) && detailRoll < 0.65) {
           ctx.strokeStyle = 'rgba(54, 70, 96, 0.48)';
@@ -1183,10 +1214,30 @@ export function drawTerrainProp(ctx, tile, cam, sim = null) {
           ctx.stroke();
         }
       } else {
-        // Calcaire : strates d'ocre chaude + crevasses sombres sur les parois exposées
-        if (wave2 > 0.54) {
-          ctx.fillStyle = 'rgba(170, 152, 118, 0.18)';
-          fillEllipse(ctx, topCx, topCy, 13 * z, 5.2 * z, 0.2);
+        // Calcaire : fractures anguleuses naturelles + éclats d'éboulis + crevasses sombres
+        if (detailRoll < 0.44) {
+          const fx = topCx + (seedRand(seed, 85) - 0.5) * 13 * z;
+          const fy = topCy + (seedRand(seed, 86) - 0.5) * 5 * z;
+          ctx.strokeStyle = 'rgba(92, 82, 66, 0.38)';
+          ctx.lineWidth = Math.max(0.65, 1.0 * z);
+          ctx.beginPath();
+          ctx.moveTo(fx - 6.8 * z, fy + 1.2 * z);
+          ctx.lineTo(fx - 1.2 * z, fy - 1.0 * z);
+          ctx.lineTo(fx + 4.5 * z, fy + 0.8 * z);
+          ctx.lineTo(fx + 7.4 * z, fy - 0.6 * z);
+          ctx.stroke();
+        }
+        if ((!(topMask & 2) || !(topMask & 4)) && detailRoll > 0.70) {
+          const sx1 = topQuad.tBottom.sx + (seedRand(seed, 87) - 0.5) * 9 * z;
+          const sy1 = topQuad.tBottom.sy - 2.6 * z;
+          ctx.fillStyle = '#cfc2a6';
+          ctx.beginPath();
+          ctx.moveTo(sx1 - 2.0 * z, sy1 + 0.2 * z);
+          ctx.lineTo(sx1 + 0.6 * z, sy1 - 1.5 * z);
+          ctx.lineTo(sx1 + 2.2 * z, sy1 + 0.5 * z);
+          ctx.lineTo(sx1 - 0.4 * z, sy1 + 1.4 * z);
+          ctx.closePath();
+          ctx.fill();
         }
         if (!(topMask & 2) && detailRoll < 0.62) {
           ctx.strokeStyle = PALETTE.rockCrevice;
