@@ -7,7 +7,7 @@ import { drawBuilding, drawBuildingOverlays, getStaticBuildingCacheKey } from '.
 export const CHUNK_SIZE = 512;
 export const CHUNK_BLEED = 2;
 export const CHUNK_PAD = 48;
-export const MAX_CACHED_CHUNKS = 96;
+export const MAX_CACHED_CHUNKS = 160;
 const CHUNK_PAD_BOTTOM = 64;
 
 export const TREE_ATLAS_W = 118;
